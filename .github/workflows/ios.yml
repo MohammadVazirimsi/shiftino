@@ -34,25 +34,25 @@ jobs:
           name: Shiftino-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
-build-ios:
-name: Build iOS App (Xcode)
-runs-on: macos-15
-steps:
-  - name: Checkout Repository
-    uses: actions/checkout@v4
+  build-ios:
+    name: Build iOS App (Xcode)
+    runs-on: macos-15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-  - name: Build iOS App
-    run: |
-      cd iosApp
-      if [ -f "iosApp.xcodeproj/project.pbxproj" ]; then
-        xcodebuild -project iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
-      else
-        swiftc iosApp/*.swift -o iosApp_bin
-      fi
+      - name: Build iOS App
+        run: |
+          cd iosApp
+          if [ -f "iosApp.xcodeproj/project.pbxproj" ]; then
+            xcodebuild -project iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          else
+            swiftc iosApp/*.swift -o iosApp_bin
+          fi
 
-  - name: Upload iOS Build Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: Shiftino-iOS-Build
-      path: iosApp/build/
-      if-no-files-found: ignore
+      - name: Upload iOS Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Shiftino-iOS-Build
+          path: iosApp/build/
+          if-no-files-found: ignore
