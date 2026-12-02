@@ -73,7 +73,7 @@ class LocationProvider(private val context: Context) {
             if (!Geocoder.isPresent()) return@withContext null
             val a = Geocoder(context, Locale("fa", "IR")).getFromLocation(lat, lon, 1)?.firstOrNull() ?: return@withContext null
             
-            val city = (a.locality ?: a.subAdminArea ?: a.adminArea).orEmpty().ifBlank { "اصفهان" }
+            val city = (a.locality ?: a.subAdminArea ?: a.adminArea).orEmpty()
             val postal = a.postalCode.orEmpty()
 
             val parts = mutableListOf<String>()

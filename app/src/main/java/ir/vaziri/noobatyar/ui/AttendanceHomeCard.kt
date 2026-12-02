@@ -127,8 +127,8 @@ fun AttendanceHomeCard() {
             when (result) {
                 is RecordResult.Saved -> {
                     val label = if (type == "CLOCK_IN") "ورود" else "خروج"
-                    val city = addr?.city.orEmpty().ifBlank { "اصفهان" }
-                    val locInfo = if (fix != null) " (موقعیت: $city)" else ""
+                    val city = addr?.city.orEmpty()
+                    val locInfo = if (fix != null) (if (city.isNotBlank()) " (موقعیت: $city)" else " (موقعیت GPS ثبت شد)") else ""
                     Toast.makeText(context, "$label شما در ساعت ${timeNow.toPersianDigits()} ثبت شد$locInfo", Toast.LENGTH_LONG).show()
                     refresh()
                 }

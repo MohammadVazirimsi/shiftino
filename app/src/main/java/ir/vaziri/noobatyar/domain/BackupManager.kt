@@ -24,6 +24,10 @@ object BackupManager {
         val hourlyLeaves: List<HourlyLeaveEntity> = emptyList()
     )
 
+    fun createBackupSummary(shifts: List<ShiftEntity>, attendance: List<AttendanceEntity>): String {
+        return "تعداد شیفت‌ها: ${shifts.size} | کارکردهای ثبت‌شده: ${attendance.size}"
+    }
+
     fun createBackupText(
         preferences: UserPreferences,
         shifts: List<ShiftEntity>,
