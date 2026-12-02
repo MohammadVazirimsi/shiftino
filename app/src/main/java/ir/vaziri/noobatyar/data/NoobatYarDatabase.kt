@@ -316,6 +316,77 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `organizations` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `registrationCode` TEXT NOT NULL,
+                `active` INTEGER NOT NULL
+            )
+        """.trimIndent())
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `branches` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `organizationId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `city` TEXT NOT NULL,
+                `address` TEXT NOT NULL
+            )
+        """.trimIndent())
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `departments` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `branchId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL
+            )
+        """.trimIndent())
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `employees` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `departmentId` INTEGER NOT NULL,
+                `fullName` TEXT NOT NULL,
+                `nationalId` TEXT NOT NULL,
+                `personnelNumber` TEXT NOT NULL,
+                `role` TEXT NOT NULL,
+                `isActive` INTEGER NOT NULL
+            )
+        """.trimIndent())
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `requests` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `employeeId` INTEGER NOT NULL,
+                `requestType` TEXT NOT NULL,
+                `jalaliDate` TEXT NOT NULL,
+                `startTime` TEXT NOT NULL,
+                `endTime` TEXT NOT NULL,
+                `reason` TEXT NOT NULL,
+                `note` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `approvedBy` TEXT NOT NULL,
+                `createdAtEpochMillis` INTEGER NOT NULL
+            )
+        """.trimIndent())
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `audit_logs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `actionType` TEXT NOT NULL,
+                `entityName` TEXT NOT NULL,
+                `entityId` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `performedBy` TEXT NOT NULL,
+                `timestampEpochMillis` INTEGER NOT NULL
+            )
+        """.trimIndent())
+    }
+}
+
 @Database(
     entities = [
         ShiftEntity::class,
@@ -332,7 +403,7 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         RequestEntity::class,
         AuditLogEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class NoobatYarDatabase : RoomDatabase() {
@@ -348,24 +419,13 @@ abstract class NoobatYarDatabase : RoomDatabase() {
         @Volatile private var INSTANCE: NoobatYarDatabase? = null
 
         fun getInstance(context: Context): NoobatYarDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: try {
-                Room.databaseBuilder(
-                    context.applicationContext,
-                    NoobatYarDatabase::class.java,
-                    "noobatyar.db"
-                )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                .fallbackToDestructiveMigration()
-                .build().also { INSTANCE = it }
-            } catch (_: Exception) {
-                Room.databaseBuilder(
-                    context.applicationContext,
-                    NoobatYarDatabase::class.java,
-                    "noobatyar.db"
-                )
-                .fallbackToDestructiveMigration()
-                .build().also { INSTANCE = it }
-            }
+            INSTANCE ?: Room.databaseBuilder(
+                context.applicationContext,
+                NoobatYarDatabase::class.java,
+                "noobatyar.db"
+            )
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .build().also { INSTANCE = it }
         }
     }
 }

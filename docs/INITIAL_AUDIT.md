@@ -17,7 +17,7 @@ A comprehensive, line-by-line audit of the NoobatYar (Shiftino) codebase was con
 ### 1. Database & Migrations
 - **Status:** Verified & Resolved.
 - **Finding:** Migration `MIGRATION_2_3` previously executed `DROP TABLE IF EXISTS attendance_events`, which caused data loss on upgraded devices. Fallback to destructive migration and manual database file deletion on startup were present in error paths.
-- **Fix:** Removed all `DROP TABLE` statements from migrations. Created `MIGRATION_4_5` for updating `attendance_events` schema loss-lessly using temporary table migration. Enabled `exportSchema = true` and Room database version `5`.
+- **Fix:** Removed all `DROP TABLE` statements from migrations. Created `MIGRATION_4_5` for updating `attendance_events` schema loss-lessly using temporary table migration. Added `MIGRATION_5_6` to create all Enterprise WFM tables (`organizations`, `branches`, `departments`, `employees`, `requests`, `audit_logs`). Enabled `exportSchema = true` and Room database version `6`. Removed `fallbackToDestructiveMigration()`.
 
 ### 2. Overtime & Work Time Calculations
 - **Status:** Verified & Resolved.
