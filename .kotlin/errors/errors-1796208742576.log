@@ -1,0 +1,48 @@
+kotlin version: 2.4.21
+error message: Incremental compilation failed: Failed to close caches
+org.jetbrains.kotlin.incremental.CachesManagerCloseException: Failed to close caches
+	at org.jetbrains.kotlin.incremental.BaseCompilationTransaction.closeCachesManager(CompilationTransaction.kt:125)
+	at org.jetbrains.kotlin.incremental.RecoverableCompilationTransaction.close(CompilationTransaction.kt:250)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.tryCompileIncrementally(IncrementalCompilerRunner.kt:826)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compile(IncrementalCompilerRunner.kt:160)
+	at org.jetbrains.kotlin.buildtools.internal.jvm.operations.JvmCompilationOperationImpl.compileIncrementallyInProcess(JvmCompilationOperationImpl.kt:287)
+	at org.jetbrains.kotlin.buildtools.internal.jvm.operations.JvmCompilationOperationImpl.compileIncrementallyInProcess(JvmCompilationOperationImpl.kt:55)
+	at org.jetbrains.kotlin.buildtools.internal.BaseCompilationOperationImpl.compileInProcess(BaseCompilationOperationImpl.kt:267)
+	at org.jetbrains.kotlin.buildtools.internal.jvm.operations.JvmCompilationOperationImpl.compileInProcess(JvmCompilationOperationImpl.kt:220)
+	at org.jetbrains.kotlin.buildtools.internal.BaseCompilationOperationImpl.executeCancellableImpl(BaseCompilationOperationImpl.kt:91)
+	at org.jetbrains.kotlin.buildtools.internal.BaseCompilationOperationImpl.executeCancellableImpl(BaseCompilationOperationImpl.kt:52)
+	at org.jetbrains.kotlin.buildtools.internal.CancellableBuildOperationImpl.executeImpl(CancellableBuildOperationImpl.kt:58)
+	at org.jetbrains.kotlin.buildtools.internal.BuildOperationImpl.execute(BuildOperationImpl.kt:34)
+	at org.jetbrains.kotlin.buildtools.internal.KotlinToolchainsImpl$BuildSessionImpl.executeOperation$lambda$1(KotlinToolchainsImpl.kt:97)
+	at java.base/java.util.concurrent.FutureTask.run(Unknown Source)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(Unknown Source)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(Unknown Source)
+	at java.base/java.lang.Thread.run(Unknown Source)
+	Suppressed: java.nio.file.NoSuchFileException: C:\Users\MOHAMM~1\AppData\Local\Temp\kotlin-backups1620551812647398778\1.backup
+		at java.base/sun.nio.fs.WindowsException.translateToIOException(Unknown Source)
+		at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(Unknown Source)
+		at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(Unknown Source)
+		at java.base/sun.nio.fs.WindowsFileCopy.move(Unknown Source)
+		at java.base/sun.nio.fs.WindowsFileSystemProvider.move(Unknown Source)
+		at java.base/java.nio.file.Files.move(Unknown Source)
+		at org.jetbrains.kotlin.incremental.RecoverableCompilationTransaction.revertChanges(CompilationTransaction.kt:230)
+		at org.jetbrains.kotlin.incremental.RecoverableCompilationTransaction.close(CompilationTransaction.kt:255)
+		... 15 more
+Caused by: java.nio.file.NoSuchFileException: C:\Users\Mohammadvaziri73\Downloads\NoobatYar\app\build\kotlin\compileDebugKotlin\cacheable\caches-jvm\lookups\counters.tab -> C:\Users\MOHAMM~1\AppData\Local\Temp\kotlin-backups1620551812647398778\16.backup
+	at java.base/sun.nio.fs.WindowsException.translateToIOException(Unknown Source)
+	at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(Unknown Source)
+	at java.base/sun.nio.fs.WindowsFileCopy.move(Unknown Source)
+	at java.base/sun.nio.fs.WindowsFileSystemProvider.move(Unknown Source)
+	at java.base/java.nio.file.Files.move(Unknown Source)
+	at org.jetbrains.kotlin.incremental.RecoverableCompilationTransaction.stashFile(CompilationTransaction.kt:209)
+	at org.jetbrains.kotlin.incremental.RecoverableCompilationTransaction.registerAddedOrChangedFile(CompilationTransaction.kt:180)
+	at org.jetbrains.kotlin.incremental.CompilationTransactionKt.write(CompilationTransaction.kt:54)
+	at org.jetbrains.kotlin.incremental.CompilationTransactionKt.writeBytes(CompilationTransaction.kt:63)
+	at org.jetbrains.kotlin.incremental.CompilationTransactionKt.writeText(CompilationTransaction.kt:59)
+	at org.jetbrains.kotlin.incremental.LookupStorage.close(LookupStorage.kt:151)
+	at org.jetbrains.kotlin.com.google.common.io.Closer.close(Closer.java:205)
+	at org.jetbrains.kotlin.incremental.IncrementalCachesManager.close(IncrementalCachesManager.kt:66)
+	at org.jetbrains.kotlin.incremental.BaseCompilationTransaction.closeCachesManager(CompilationTransaction.kt:122)
+	... 16 more
+
+

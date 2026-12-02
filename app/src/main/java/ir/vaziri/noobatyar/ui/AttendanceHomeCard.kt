@@ -208,7 +208,22 @@ fun AttendanceHomeCard() {
                 todayEvents.forEach { e ->
                     val typeName = if (e.eventType == "CLOCK_IN") "ورود" else "خروج"
                     val locDetail = if (e.latitude != null) " (موقعیت: ${e.cityName} - ${e.address})" else " (بدون GPS)"
-                    Text("• $typeName ساعت ${e.timeString.toPersianDigits()}$locDetail", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("• $typeName ساعت ${e.timeString.toPersianDigits()}$locDetail", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        if (e.latitude != null && e.longitude != null) {
+                            TextButton(onClick = {
+                                val mapUrl = e.googleMapsUrl.ifBlank { "https://maps.google.com/?q=${e.latitude},${e.longitude}" }
+                                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(mapUrl))
+                                context.startActivity(intent)
+                            }) {
+                                Text("نقشه 🗺️", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                 }
             }
         }

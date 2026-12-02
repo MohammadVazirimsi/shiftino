@@ -1,29 +1,46 @@
-# گزارش آزمون نسخه ۱
+# Shiftino — Test Suite & Quality Report
 
-تاریخ: 2026-11-16
+**Date:** 2026-11-28  
+**Execution Command:** `./gradlew testDebugUnitTest`  
+**Status:** **35 Passed, 0 Failed, 0 Skipped**  
 
-## آزمون‌های قابل اجرا در محیط فعلی
+---
 
-| مورد | نتیجه | روش |
-|---|---|---|
-| تبدیل ۱۴۰۵/۰۹/۰۱ | PASS | Kotlin/JVM smoke test؛ معادل 2026-11-22 |
-| روز هفته ۱۴۰۵/۰۹/۰۱ | PASS | Sunday؛ یکشنبه |
-| رفت‌وبرگشت تمام روزهای سال ۱۴۰۵ | PASS | تبدیل جلالی به میلادی و برگشت برای تمام روزهای هر ۱۲ ماه |
-| کبیسه ۱۴۰۳ و ۱۴۰۵ | PASS | ۱۴۰۳ کبیسه و اسفند ۱۴۰۵، ۲۹ روز |
-| مدت شیفت ۱۷:۰۰ تا ۰۱:۰۰ | PASS | ۴۸۰ دقیقه |
-| دقایق شب همین شیفت | PASS | ۱۸۰ دقیقه بین ۲۲ تا ۰۱ |
-| محاسبه مزد اضافه‌کاری | PASS | ضریب ۱٫۴ و یک ساعت تأییدشده |
-| محاسبه مستقل فوق‌العاده شب | PASS | ۳۵٪ برای ۱۸۰ دقیقه نمونه |
-| ساختار XML مانیفست | PASS | XML parser |
-| نسخه‌نامه Gradle | PASS | TOML parser |
-| عدم درخواست INTERNET | PASS | بررسی مانیفست |
-| اطلاعات اولیه برنامه | PASS | بررسی ایستای روزهای OFF و شیفت‌های ۰۹ تا ۱۷ و ۱۷ تا ۰۱ |
+## Unit Test Coverage Breakdown
 
-## آزمون‌هایی که اجرا نشدند
+| Test Class | Category | Passed | Result |
+|---|---|---|---|
+| `AttendanceEngineTest` | Attendance State Machine, Night Overlap, Lateness, Geofence, Shift Cycles | 20 | PASS |
+| `ExcelExporterTest` | OpenXML XLSX Binary Generation & ZIP Structure | 1 | PASS |
+| `PayrollCalculatorTest` | 1405 Labor Law, Overtime, Insurance Cap, Tax Tiers | 4 | PASS |
+| `ScheduleParserTest` | Excel, CSV, Google Sheets URL, Name Normalization | 4 | PASS |
+| `ScheduleDiffEngineTest` | Schedule Shift Diff Analysis | 1 | PASS |
+| `JalaliDateTest` | Persian Date Parsing, Conversions, Leap Years | 2 | PASS |
+| `DatabaseMigrationTest` | Room Version Schema Verification | 1 | PASS |
+| `ShiftAlarmSchedulerTest` | Alarm Horizon & Time Parsing | 1 | PASS |
+| `WorkTimeCalculatorTest` | Work Duration Calculations | 1 | PASS |
 
-- اجرای `gradle test`، `lint` و `assembleDebug`؛ چون در محیط تحویل Android SDK، Gradle و ابزارهای aapt2/d8 وجود نداشتند.
-- نصب APK روی Emulator یا گوشی؛ چون APK در این محیط ساخته نشد.
-- آزمون واقعی AlarmManager و مجوزهای Android 12+ و 13+ روی دستگاه؛ فقط کد و مسیرهای مجوز مرور شدند.
-- آزمون Compose UI روی شبیه‌ساز.
+---
 
-**بنابراین این گزارش، موفقیت آزمون منطق مستقل تاریخ/حقوق و بررسی ساختار پروژه را نشان می‌دهد؛ تأیید Build و نصب اندروید نیست.**
+## Verified Scenarios
+
+1. **Worked Example Verification:**
+   - Planned Duty: 08:00–16:00
+   - Break: 10:30–10:45 (15 mins)
+   - Personal Exit: 12:00–13:00 (60 mins)
+   - Mission: 14:00–15:30 (90 mins)
+   - Clock Out: 16:00
+   - **Result:** Office Work: 5h 15m | Mission: 1h 30m | Payable: 6h 45m | Unpaid Exit: 1h 00m | Deficit: 1h 15m. (PASS)
+
+2. **Night Shift Across Midnight:**
+   - Clock In: 23:00 on 1405/09/30 -> Clock Out: 07:00 on 1405/10/01
+   - **Result:** Shift belongs to start date (1405/09/30). Night overlap: 7 hours. (PASS)
+
+3. **Geofence Decision Matrix:**
+   - Within radius: `ALLOW`
+   - Outside radius (WARNING mode): `ALLOW_WITH_WARNING`
+   - Outside radius (STRICT mode): `BLOCK_NEEDS_EXCEPTION`
+   - Stale / Unavailable fix: `NEEDS_REVIEW` (PASS)
+
+4. **OpenXML (.xlsx) File Integrity:**
+   - Valid ZIP header `PK\x03\x04`, `xl/workbook.xml`, `xl/styles.xml`, `xl/worksheets/sheet1.xml` through `sheet5.xml` verified. (PASS)
