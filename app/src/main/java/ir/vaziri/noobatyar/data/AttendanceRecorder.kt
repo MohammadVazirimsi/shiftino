@@ -7,6 +7,7 @@ import ir.vaziri.noobatyar.location.FixedLocation
 import ir.vaziri.noobatyar.location.PermissionStatus
 import java.time.Instant
 import java.time.ZoneId
+import java.util.UUID
 
 sealed class RecordResult {
     data class Saved(val entity: AttendanceEventEntity) : RecordResult()
@@ -44,6 +45,7 @@ class AttendanceRecorder(private val db: NoobatYarDatabase) {
 
         val hasFix = fix != null
         val entity = AttendanceEventEntity(
+            eventUuid = UUID.randomUUID().toString(),
             jalaliDate = jalaliKey(now),
             timestampEpochMillis = now,
             eventType = type,

@@ -40,7 +40,7 @@ data class AttendanceEntity(
 )
 data class AttendanceEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val eventUuid: String = "",
+    val eventUuid: String = java.util.UUID.randomUUID().toString(),
     val profileId: Long = 1,
     val jalaliDate: String,
     val timestampEpochMillis: Long = System.currentTimeMillis(),

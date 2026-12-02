@@ -324,7 +324,13 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         HourlyLeaveEntity::class,
         PayrollComponentEntity::class,
         LoanEntity::class,
-        WorkLocationEntity::class
+        WorkLocationEntity::class,
+        OrganizationEntity::class,
+        BranchEntity::class,
+        DepartmentEntity::class,
+        EmployeeEntity::class,
+        RequestEntity::class,
+        AuditLogEntity::class
     ],
     version = 5,
     exportSchema = true
