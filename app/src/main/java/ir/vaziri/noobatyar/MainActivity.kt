@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val preferences by app.preferencesRepository.preferences.collectAsState(initial = UserPreferences())
-            ShiftinoTheme(themeMode = preferences.themeMode) {
+            ShiftinoTheme(themeMode = preferences.themeMode, themeColor = preferences.themeColor) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     NoobatYarRoot(
                         shiftRepository = app.shiftRepository,

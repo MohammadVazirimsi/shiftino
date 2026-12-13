@@ -59,8 +59,14 @@ interface AttendanceEventDao {
     @Query("SELECT * FROM attendance_events ORDER BY timestampEpochMillis ASC")
     suspend fun getAllOnce(): List<AttendanceEventEntity>
 
-    @Query("SELECT * FROM attendance_events WHERE jalaliDate = :date ORDER BY timestampEpochMillis ASC")
+    @Query("SELECT * FROM attendance_events WHERE jalaliDate = :date ORDER BY timestampEpochMillis ASC, id ASC")
     suspend fun getForDate(date: String): List<AttendanceEventEntity>
+
+    @Query("SELECT * FROM attendance_events WHERE eventType IN ('CLOCK_IN', 'CLOCK_OUT') ORDER BY id DESC LIMIT 1")
+    suspend fun getLatestClockEvent(): AttendanceEventEntity?
+
+    @Query("SELECT * FROM attendance_events WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): AttendanceEventEntity?
 
     @Query("SELECT * FROM attendance_events WHERE timestampEpochMillis >= :fromMillis AND timestampEpochMillis < :toMillis ORDER BY timestampEpochMillis ASC")
     suspend fun getBetween(fromMillis: Long, toMillis: Long): List<AttendanceEventEntity>

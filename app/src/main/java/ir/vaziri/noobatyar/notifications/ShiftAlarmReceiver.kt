@@ -8,9 +8,17 @@ import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ir.vaziri.noobatyar.MainActivity
+import ir.vaziri.noobatyar.NoobatYarApp
+import ir.vaziri.noobatyar.domain.AttendanceNudgePolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 class ShiftAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -18,7 +26,46 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
         val kind = intent.getStringExtra(EXTRA_KIND) ?: "today"
         val shiftStart = intent.getStringExtra(EXTRA_SHIFT_START).orEmpty()
         val soundType = intent.getStringExtra(EXTRA_SOUND_TYPE) ?: "DEFAULT"
+        val displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME)?.trim().orEmpty()
 
+        if (kind == "clock_in_nudge") {
+            val pendingResult = goAsync()
+            val app = context.applicationContext as? NoobatYarApp
+            if (app == null) {
+                Log.e("ShiftAlarmReceiver", "Application is not configured; cannot verify clock-in reminder")
+                pendingResult.finish()
+                return
+            }
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    val hasClockIn = withTimeout(8_000L) {
+                        val summary = app.database.attendanceDao().get(date)
+                        val events = app.database.attendanceEventDao().getForDate(date)
+                        !AttendanceNudgePolicy.shouldRemind(summary?.actualStart, events.map { it.eventType })
+                    }
+                    if (!hasClockIn) {
+                        postReminder(context, date, kind, shiftStart, soundType, displayName)
+                    }
+                } catch (error: Exception) {
+                    Log.e("ShiftAlarmReceiver", "Unable to check clock-in state for reminder date $date", error)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
+
+        postReminder(context, date, kind, shiftStart, soundType, displayName)
+    }
+
+    private fun postReminder(
+        context: Context,
+        date: String,
+        kind: String,
+        shiftStart: String,
+        soundType: String,
+        displayName: String
+    ) {
         val soundUri = when (soundType) {
             "ALARM" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             "NOTIFICATION" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -53,13 +100,17 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
 
         val title = when (kind) {
             "eve" -> "یادآوری: فردا روز استراحت شماست 🌿"
-            "shift" -> "یادآوری: ۳۰ دقیقه تا شروع شیفت ⏰"
+            "shift_before" -> "یادآوری: نزدیک‌شدن زمان شیفت ⏰"
+            "shift_start" -> if (displayName.isBlank()) "شروع شیفت؛ روزی پربار داشته باشید 🌟" else "$displayName عزیز، شروع یک روز کاری پربار 🌟"
+            "clock_in_nudge" -> "هنوز ورود شیفت ثبت نشده"
             "shift_end" -> "پایان شیفت کاری امروز ⏱"
             else -> "یادآوری: امروز روز استراحت شماست 🌿"
         }
         val body = when (kind) {
             "eve" -> "برای فردا شیفت کاری ثبت نشده؛ فردا می‌توانید استراحت کنید."
-            "shift" -> "شیفت کاری امروز شما ساعت $shiftStart شروع می‌شود."
+            "shift_before" -> "شیفت شما ساعت $shiftStart آغاز می‌شود؛ با انرژی و تمرکز آماده شوید."
+            "shift_start" -> if (displayName.isBlank()) "با انرژی شروع کن؛ قدم‌های کوچک امروز، پیشرفت‌های بزرگ می‌سازند." else "$displayName، با انرژی شروع کن؛ قدم‌های کوچک امروز، پیشرفت‌های بزرگ می‌سازند."
+            "clock_in_nudge" -> if (displayName.isBlank()) "تا ساعت $shiftStart ورودی در برنامه ثبت نشده؛ اگر دیرتر شروع کردی، پس از رسیدن ورودت را ثبت کن." else "$displayName، تا ساعت $shiftStart ورودی ثبت نشده؛ اگر دیرتر شروع کردی، پس از رسیدن ورودت را ثبت کن."
             "shift_end" -> "شیفت کاری امروز به پایان رسید. برای محاسبه دقیق حقوق، ساعت ورود و خروج واقعی خود را در شیفتینو ثبت کنید."
             else -> "امروز در برنامه شما روز استراحت ثبت شده است. روز خوبی داشته باشید!"
         }
@@ -80,13 +131,13 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
             .setSound(soundUri)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
 
         try {
             NotificationManagerCompat.from(context).notify(("$date-$kind").hashCode(), builder.build())
-        } catch (_: SecurityException) {
-            // POST_NOTIFICATIONS is user-controlled on Android 13+.
+        } catch (error: SecurityException) {
+            Log.i("ShiftAlarmReceiver", "Notification permission is unavailable for reminder $kind on $date", error)
         }
     }
 
@@ -95,6 +146,7 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_KIND = "reminder_kind"
         const val EXTRA_SHIFT_START = "shift_start"
         const val EXTRA_SOUND_TYPE = "sound_type"
+        const val EXTRA_DISPLAY_NAME = "display_name"
         const val CHANNEL_ID = "shiftino_reminders"
     }
 }

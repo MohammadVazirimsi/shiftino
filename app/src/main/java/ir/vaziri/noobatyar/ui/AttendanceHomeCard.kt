@@ -2,6 +2,7 @@ package ir.vaziri.noobatyar.ui
 
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import ir.vaziri.noobatyar.NoobatYarApp
 import ir.vaziri.noobatyar.data.AttendanceEventEntity
 import ir.vaziri.noobatyar.data.RecordResult
+import ir.vaziri.noobatyar.data.WorkLocationEntity
 import ir.vaziri.noobatyar.domain.JalaliDate
 import ir.vaziri.noobatyar.location.PermissionStatus
 import kotlinx.coroutines.delay
@@ -51,7 +55,7 @@ import java.time.ZoneId
 private val MONTHS = listOf("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
 
 @Composable
-fun AttendanceHomeCard() {
+fun AttendanceHomeCard(workLocations: List<WorkLocationEntity>) {
     val context = LocalContext.current
     val app = context.applicationContext as NoobatYarApp
     val recorder = app.attendanceRecorder
@@ -64,6 +68,7 @@ fun AttendanceHomeCard() {
     var busy by remember { mutableStateOf(false) }
     var gpsProblem by remember { mutableStateOf<PermissionStatus?>(null) }
     var useGps by remember { mutableStateOf(true) }
+    var attendanceLoadError by remember { mutableStateOf<String?>(null) }
 
     val currentTime = { LocalTime.now(tehran).toString().take(5) }
 
@@ -72,11 +77,23 @@ fun AttendanceHomeCard() {
         todayEvents = recorder.todaysEvents(now)
     }
 
+    suspend fun refreshSafely() {
+        try {
+            refresh()
+            attendanceLoadError = null
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.e("AttendanceHomeCard", "Unable to refresh attendance events", error)
+            attendanceLoadError = "بازیابی وضعیت تردد انجام نشد؛ برای به‌روزرسانی دوباره صفحه را باز کنید."
+        }
+    }
+
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                scope.launch { refresh() }
+                scope.launch { refreshSafely() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -84,10 +101,10 @@ fun AttendanceHomeCard() {
     }
 
     LaunchedEffect(Unit) {
-        refresh()
+        refreshSafely()
         while (true) {
             delay(30_000)
-            refresh()
+            refreshSafely()
         }
     }
 
@@ -102,52 +119,81 @@ fun AttendanceHomeCard() {
     fun recordClock(type: String) {
         scope.launch {
             busy = true
-            val perm = locationProvider.permissionStatus()
-            val timeNow = currentTime()
+            try {
+                val perm = locationProvider.permissionStatus()
+                val timeNow = currentTime()
 
-            if (useGps) {
-                if (perm == PermissionStatus.DENIED) {
-                    gpsProblem = PermissionStatus.DENIED
-                    busy = false
+                if (useGps) {
+                    if (perm == PermissionStatus.DENIED) {
+                        gpsProblem = PermissionStatus.DENIED
+                        return@launch
+                    } else if (perm == PermissionStatus.LOCATION_OFF) {
+                        gpsProblem = PermissionStatus.LOCATION_OFF
+                        return@launch
+                    }
+                }
+
+                val fix = if (useGps) locationProvider.getFreshLocation() else null
+                if (useGps && fix == null) {
+                    Log.w("AttendanceHomeCard", "No fresh location fix; attendance event was not recorded")
+                    Toast.makeText(context, "موقعیت GPS دریافت نشد؛ تردد ثبت نشد. دوباره تلاش کنید یا ثبت بدون GPS را انتخاب کنید.", Toast.LENGTH_LONG).show()
                     return@launch
-                } else if (perm == PermissionStatus.LOCATION_OFF) {
-                    gpsProblem = PermissionStatus.LOCATION_OFF
-                    busy = false
-                    return@launch
                 }
-            }
+                val addr = if (fix != null) locationProvider.reverseGeocode(fix.lat, fix.lon) else null
 
-            val fix = if (useGps) locationProvider.getFreshLocation() else null
-            val safeFix = fix
-            val addr = if (safeFix != null) locationProvider.reverseGeocode(safeFix.lat, safeFix.lon) else null
+                val result = recorder.record(
+                    type = type,
+                    timeStr = timeNow,
+                    fix = fix,
+                    address = addr,
+                    permission = perm,
+                    now = System.currentTimeMillis(),
+                    workLocations = workLocations
+                )
 
-            val result = recorder.record(type, timeNow, fix, addr, perm, now = System.currentTimeMillis())
-            busy = false
-
-            when (result) {
-                is RecordResult.Saved -> {
-                    val label = if (type == "CLOCK_IN") "ورود" else "خروج"
-                    val city = addr?.city.orEmpty()
-                    val locInfo = if (fix != null) (if (city.isNotBlank()) " (موقعیت: $city)" else " (موقعیت GPS ثبت شد)") else ""
-                    Toast.makeText(context, "$label شما در ساعت ${timeNow.toPersianDigits()} ثبت شد$locInfo", Toast.LENGTH_LONG).show()
-                    refresh()
+                when (result) {
+                    is RecordResult.Saved -> {
+                        val label = if (type == "CLOCK_IN") "ورود" else "خروج"
+                        val city = addr?.city.orEmpty()
+                        val locInfo = if (fix != null) (if (city.isNotBlank()) " (موقعیت: $city)" else " (موقعیت GPS ثبت شد)") else ""
+                        Toast.makeText(context, "$label شما در ساعت ${timeNow.toPersianDigits()} ثبت شد$locInfo", Toast.LENGTH_LONG).show()
+                        refreshSafely()
+                    }
+                    is RecordResult.Rejected -> {
+                        Toast.makeText(context, result.messageFa, Toast.LENGTH_LONG).show()
+                    }
                 }
-                is RecordResult.Rejected -> {
-                    Toast.makeText(context, result.messageFa, Toast.LENGTH_LONG).show()
-                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e("AttendanceHomeCard", "Unable to record $type attendance event", error)
+                Toast.makeText(context, "ثبت تردد انجام نشد؛ اتصال و مجوزهای موقعیت را بررسی کنید.", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
             }
         }
     }
 
     val z = Instant.ofEpochMilli(now).atZone(tehran)
     val j = JalaliDate.fromGregorian(z.toLocalDate())
-    val hasClockedIn = todayEvents.any { it.eventType == "CLOCK_IN" }
-    val hasClockedOut = todayEvents.any { it.eventType == "CLOCK_OUT" }
+    val latestClockEvent = todayEvents.lastOrNull { it.eventType == "CLOCK_IN" || it.eventType == "CLOCK_OUT" }
+    val hasOpenShift = latestClockEvent?.eventType == "CLOCK_IN"
+    val clockEvents = todayEvents.filter { it.eventType == "CLOCK_IN" || it.eventType == "CLOCK_OUT" }
+    val lastCompletedStart = if (!hasOpenShift && latestClockEvent?.eventType == "CLOCK_OUT") {
+        clockEvents.lastOrNull { it.eventType == "CLOCK_IN" && it.id < latestClockEvent.id }
+    } else null
+    val elapsedMinutes = when {
+        hasOpenShift ->
+            ((now - latestClockEvent.timestampEpochMillis).coerceAtLeast(0L) / 60_000L).toInt()
+        lastCompletedStart != null && latestClockEvent != null ->
+            ((latestClockEvent.timestampEpochMillis - lastCompletedStart.timestampEpochMillis).coerceAtLeast(0L) / 60_000L).toInt()
+        else -> 0
+    }
 
     val statusText = when {
-        hasClockedIn && !hasClockedOut -> "🟢 در حال کار"
-        hasClockedIn && hasClockedOut -> "🔴 پایان شیفت"
-        else -> "⚪ هنوز وارد نشده‌اید"
+        hasOpenShift -> "در حال کار"
+        latestClockEvent?.eventType == "CLOCK_OUT" -> "پایان شیفت"
+        else -> "هنوز ثبت نشده"
     }
 
     Card(
@@ -158,10 +204,53 @@ fun AttendanceHomeCard() {
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("${j.day} ${MONTHS[j.month - 1]} ${j.year}".toPersianDigits(), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                Text(statusText, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    statusText,
+                    color = if (hasOpenShift) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (hasOpenShift) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                )
             }
             Text("ساعت ${"%02d:%02d".format(z.hour, z.minute)}".toPersianDigits(), style = MaterialTheme.typography.bodyLarge)
             Spacer(Modifier.height(8.dp))
+            if (clockEvents.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(if (hasOpenShift) "زمان از آخرین ورود" else "مدت آخرین شیفت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatHoursMinutes(elapsedMinutes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("ورود", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            lastCompletedStart?.timeString?.toPersianDigits()
+                                ?: clockEvents.lastOrNull { it.eventType == "CLOCK_IN" }?.timeString?.toPersianDigits()
+                                ?: "—",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("خروج", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (hasOpenShift) "در انتظار" else clockEvents.lastOrNull { it.eventType == "CLOCK_OUT" }?.timeString?.toPersianDigits() ?: "—",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            attendanceLoadError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("📍 ثبت با موقعیت GPS", fontWeight = FontWeight.Bold)
@@ -175,20 +264,20 @@ fun AttendanceHomeCard() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = { recordClock("CLOCK_IN") },
-                    enabled = !busy,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
+                    enabled = !busy && !hasOpenShift,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.weight(1f).height(56.dp)
                 ) {
-                    Text("🟢 ثبت ورود (Clock In)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("ثبت ورود", color = Color.White, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
                     onClick = { recordClock("CLOCK_OUT") },
-                    enabled = !busy && hasClockedIn,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
+                    enabled = !busy && hasOpenShift,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.weight(1f).height(56.dp)
                 ) {
-                    Text("🔴 ثبت خروج (Clock Out)", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("ثبت خروج", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -206,8 +295,23 @@ fun AttendanceHomeCard() {
                 Spacer(Modifier.height(8.dp))
                 Text("ترددهای ثبت‌شده امروز:", fontWeight = FontWeight.Bold)
                 todayEvents.forEach { e ->
-                    val typeName = if (e.eventType == "CLOCK_IN") "ورود" else "خروج"
-                    val locDetail = if (e.latitude != null) " (موقعیت: ${e.cityName} - ${e.address})" else " (بدون GPS)"
+                    val typeName = when (e.eventType) {
+                        "CLOCK_IN" -> "ورود"
+                        "CLOCK_OUT" -> "خروج"
+                        "BREAK_START" -> "شروع استراحت"
+                        "BREAK_END" -> "پایان استراحت"
+                        else -> e.eventType
+                    }
+                    val locationState = when (e.isWithinGeofence) {
+                        true -> "داخل محدوده ${e.workLocationName}"
+                        false -> "خارج محدوده ${e.workLocationName} · نیازمند بررسی"
+                        null -> if (e.latitude != null && e.workLocationName.isNotBlank()) "محدوده نامشخص · نیازمند بررسی" else null
+                    }
+                    val locDetail = if (e.latitude != null) {
+                        val gpsAccuracy = e.accuracyMeters?.let { "دقت GPS حدود ${it.toInt()} متر" }
+                        listOfNotNull(e.cityName.ifBlank { null }, e.address.ifBlank { null }, gpsAccuracy, locationState)
+                            .joinToString(" · ").takeIf { it.isNotBlank() }?.let { " ($it)" } ?: " (موقعیت GPS ثبت شد)"
+                    } else " (بدون GPS)"
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,

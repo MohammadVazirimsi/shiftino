@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,12 +92,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import ir.vaziri.noobatyar.NoobatYarApp
 import ir.vaziri.noobatyar.data.AttendanceEntity
 import ir.vaziri.noobatyar.data.PayrollComponentEntity
 import ir.vaziri.noobatyar.data.PreferencesRepository
 import ir.vaziri.noobatyar.data.ShiftEntity
 import ir.vaziri.noobatyar.data.ShiftRepository
 import ir.vaziri.noobatyar.data.UserPreferences
+import ir.vaziri.noobatyar.data.WorkLocationEntity
 import ir.vaziri.noobatyar.domain.AccountingReportExporter
 import ir.vaziri.noobatyar.domain.ImageScheduleParser
 import ir.vaziri.noobatyar.domain.JalaliDate
@@ -130,6 +132,7 @@ fun NoobatYarRoot(
     val attendance by shiftRepository.attendance.collectAsState(initial = emptyList())
     val preferences by preferencesRepository.preferences.collectAsState(initial = UserPreferences())
     val payrollComponents by shiftRepository.payrollComponents.collectAsState(initial = emptyList())
+    val workLocations by shiftRepository.workLocations.collectAsState(initial = emptyList())
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
 
     LaunchedEffect(shifts, preferences) {
@@ -270,6 +273,7 @@ fun NoobatYarRoot(
                     name = preferences.displayName,
                     shifts = shifts,
                     attendance = attendance,
+                    workLocations = workLocations,
                     onSaveAttendance = { scope.launch { shiftRepository.saveAttendance(it) } },
                     onGoCalendar = { selectedTab = MainTab.CALENDAR },
                     onGoAttendance = { selectedTab = MainTab.ATTENDANCE },
@@ -285,7 +289,7 @@ fun NoobatYarRoot(
                             shiftRepository.saveShift(newShift)
                             ShiftAlarmScheduler.cancelDay(context, newShift.jalaliDate)
                             if (newShift.isOff) ShiftAlarmScheduler.scheduleOffDay(context, newShift.jalaliDate, preferences)
-                            else if (!newShift.startTime.isNullOrBlank()) ShiftAlarmScheduler.scheduleShift(context, newShift.jalaliDate, newShift.startTime, preferences.soundType)
+                            else if (!newShift.startTime.isNullOrBlank()) ShiftAlarmScheduler.scheduleShift(context, newShift.jalaliDate, newShift.startTime, newShift.endTime, preferences)
                         }
                     },
                     onImportShifts = { importedList ->
@@ -343,7 +347,10 @@ fun NoobatYarRoot(
                     preferences = preferences,
                     shifts = shifts,
                     attendance = attendance,
+                    workLocations = workLocations,
                     payrollComponents = payrollComponents,
+                    onSaveWorkLocation = { shiftRepository.saveWorkLocation(it) },
+                    onDeleteWorkLocation = { id -> scope.launch { shiftRepository.deleteWorkLocation(id) } },
                     onSavePayrollComponent = { scope.launch { shiftRepository.savePayrollComponent(it) } },
                     onDeletePayrollComponent = { scope.launch { shiftRepository.deletePayrollComponent(it) } },
                     onSave = { value ->
@@ -521,7 +528,7 @@ private fun QuickAttendanceCard(
                             Toast.makeText(context, "لطفاً ابتدا ثبت ورود کنید!", Toast.LENGTH_SHORT).show()
                         } else {
                             val timeNow = currentTime()
-                            val updated = record!!.copy(actualEnd = timeNow)
+                            val updated = record.copy(actualEnd = timeNow)
                             onSaveAttendance(updated)
                             Toast.makeText(context, "خروج شما در ساعت $timeNow ثبت گردید 🔴", Toast.LENGTH_LONG).show()
                         }
@@ -541,6 +548,7 @@ private fun DashboardScreen(
     name: String,
     shifts: List<ShiftEntity>,
     attendance: List<AttendanceEntity>,
+    workLocations: List<WorkLocationEntity>,
     onSaveAttendance: (AttendanceEntity) -> Unit,
     onGoCalendar: () -> Unit,
     onGoAttendance: () -> Unit,
@@ -557,6 +565,7 @@ private fun DashboardScreen(
         val dt = runCatching { JalaliDate.parse(it.jalaliDate) }.getOrNull()
         dt != null && dt >= today
     }.minByOrNull { it.jalaliDate }
+    val todayShift = shifts.firstOrNull { it.jalaliDate == today.key() }
 
     val nextOff = shifts.filter {
         val dt = runCatching { JalaliDate.parse(it.jalaliDate) }.getOrNull()
@@ -568,15 +577,17 @@ private fun DashboardScreen(
         if (dt != null) JalaliDate.daysBetween(today, dt).coerceAtLeast(0) else null
     }
 
-    val attendanceMinutes = attendance.sumOf {
-        if (it.actualStart.isNotBlank() && it.actualEnd.isNotBlank()) {
-            runCatching { (PayrollCalculator.durationMinutes(it.actualStart, it.actualEnd) - it.breakMinutes).coerceAtLeast(0) }.getOrDefault(0)
-        } else 0
-    }
-
     val currentMonthShifts = shifts.filter {
         val dt = runCatching { JalaliDate.parse(it.jalaliDate) }.getOrNull()
         dt != null && dt.year == today.year && dt.month == today.month
+    }
+    val attendanceMinutes = attendance.filter { record ->
+        val dt = runCatching { JalaliDate.parse(record.jalaliDate) }.getOrNull()
+        dt != null && dt.year == today.year && dt.month == today.month
+    }.sumOf {
+        if (it.actualStart.isNotBlank() && it.actualEnd.isNotBlank()) {
+            runCatching { (PayrollCalculator.durationMinutes(it.actualStart, it.actualEnd) - it.breakMinutes).coerceAtLeast(0) }.getOrDefault(0)
+        } else 0
     }
     val totalWorkDays = currentMonthShifts.count { !it.isOff }
     val totalOffDays = currentMonthShifts.count { it.isOff }
@@ -605,11 +616,46 @@ private fun DashboardScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 10.dp, bottom = 18.dp)) {
             item {
-                Text("سلام $name 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("امروز ${today.day.toPersianDigits()} ${persianMonth(today.month)} ${today.year.toPersianDigits()} • همگام با ساعت سیستم", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("سلام $name 👋", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                            Text(
+                                "${today.day.toPersianDigits()} ${persianMonth(today.month)} ${today.year.toPersianDigits()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+                            )
+                            Text(
+                                when {
+                                    todayShift == null -> "برای امروز شیفتی ثبت نشده"
+                                    todayShift.isOff -> "امروز روز استراحت شماست"
+                                    else -> "شیفت امروز: ${todayShift.startTime} تا ${todayShift.endTime}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
             }
             item {
-                AttendanceHomeCard()
+                AttendanceHomeCard(workLocations)
             }
             if (notificationDenied) {
                 item {
@@ -650,7 +696,7 @@ private fun DashboardScreen(
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SummaryCard("تا استراحت بعدی", offCountdown?.let { "$it روز" } ?: "ثبت نشده", "🌿", Modifier.weight(1f))
-                    SummaryCard("کارکرد ثبت‌شده", formatHoursMinutes(attendanceMinutes), "⏱", Modifier.weight(1f))
+                    SummaryCard("کارکرد این ماه", formatHoursMinutes(attendanceMinutes), "⏱", Modifier.weight(1f))
                 }
             }
             item {
@@ -1099,7 +1145,7 @@ private fun CalendarDayCell(
                 shift.isOff -> "تعطیل"
                 shift.startTime.isNullOrBlank() -> "کاری"
                 !shift.endTime.isNullOrBlank() -> "${shift.startTime} - ${shift.endTime}".toPersianDigits()
-                else -> shift.startTime!!.toPersianDigits()
+                else -> shift.startTime.toPersianDigits()
             },
             fontSize = 9.sp,
             maxLines = 1,
@@ -1164,6 +1210,7 @@ private fun AttendanceScreen(
     onSave: (AttendanceEntity) -> Unit,
     onClearAllAttendance: () -> Unit
 ) {
+    val exportScope = rememberCoroutineScope()
     val records = attendance.associateBy { it.jalaliDate }
     var selectedDate by remember { mutableStateOf<String?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -1203,7 +1250,7 @@ private fun AttendanceScreen(
                 Button(
                     onClick = {
                         val today = JalaliDate.nowTehran()
-                        exportAndShareXlsxReport(context, preferences, shifts, attendance, today.year, today.month)
+                        exportAndShareXlsxReport(exportScope, context, preferences, shifts, attendance, today.year, today.month)
                     }
                 ) {
                     Text("دانلود اکسل (.xlsx)")
@@ -1339,6 +1386,7 @@ private fun PayrollScreen(
     attendance: List<AttendanceEntity>,
     onSavePreferences: (UserPreferences) -> Unit
 ) {
+    val exportScope = rememberCoroutineScope()
     val context = LocalContext.current
     var wageText by remember(preferences.monthlyBaseWageRial) {
         mutableStateOf((preferences.monthlyBaseWageRial / 10).toString().toPersianDigits())
@@ -1435,7 +1483,7 @@ private fun PayrollScreen(
                             OutlinedButton(
                                 onClick = {
                                     val today = JalaliDate.nowTehran()
-                                    exportAndShareXlsxReport(context, preferences, shifts, attendance, today.year, today.month)
+                                    exportAndShareXlsxReport(exportScope, context, preferences, shifts, attendance, today.year, today.month)
                                 },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = .7f))
                             ) {
@@ -1522,7 +1570,10 @@ private fun SettingsScreen(
     preferences: UserPreferences,
     shifts: List<ShiftEntity>,
     attendance: List<AttendanceEntity>,
+    workLocations: List<WorkLocationEntity>,
     payrollComponents: List<PayrollComponentEntity>,
+    onSaveWorkLocation: suspend (WorkLocationEntity) -> Unit,
+    onDeleteWorkLocation: (Long) -> Unit,
     onSavePayrollComponent: (PayrollComponentEntity) -> Unit,
     onDeletePayrollComponent: (Long) -> Unit,
     onSave: (UserPreferences) -> Unit,
@@ -1531,6 +1582,7 @@ private fun SettingsScreen(
 ) {
     var name by remember(preferences.displayName) { mutableStateOf(preferences.displayName) }
     var themeMode by remember(preferences.themeMode) { mutableStateOf(preferences.themeMode) }
+    var themeColor by remember(preferences.themeColor) { mutableStateOf(preferences.themeColor) }
 
     var isMarried by remember(preferences.isMarried) { mutableStateOf(preferences.isMarried) }
     var maritalText by remember(preferences.maritalAllowanceRial) { mutableStateOf((preferences.maritalAllowanceRial / 10).toString()) }
@@ -1553,6 +1605,13 @@ private fun SettingsScreen(
 
     var nightEligible by remember(preferences.nightPremiumEligible) { mutableStateOf(preferences.nightPremiumEligible) }
     var remindersEnabled by remember(preferences.remindersEnabled) { mutableStateOf(preferences.remindersEnabled) }
+    var beforeShiftReminderEnabled by remember(preferences.shiftReminderBeforeEnabled) { mutableStateOf(preferences.shiftReminderBeforeEnabled) }
+    var beforeShiftMinutes by remember(preferences.shiftReminderBeforeMinutes) { mutableStateOf(preferences.shiftReminderBeforeMinutes.toString()) }
+    var startShiftReminderEnabled by remember(preferences.shiftReminderStartEnabled) { mutableStateOf(preferences.shiftReminderStartEnabled) }
+    var endShiftReminderEnabled by remember(preferences.shiftReminderEndEnabled) { mutableStateOf(preferences.shiftReminderEndEnabled) }
+    var endShiftMinutesAfter by remember(preferences.shiftReminderEndMinutesAfter) { mutableStateOf(preferences.shiftReminderEndMinutesAfter.toString()) }
+    var missingClockInReminderEnabled by remember(preferences.missingClockInReminderEnabled) { mutableStateOf(preferences.missingClockInReminderEnabled) }
+    var missingClockInGrace by remember(preferences.missingClockInGraceMinutes) { mutableStateOf(preferences.missingClockInGraceMinutes.toString()) }
     var soundType by remember(preferences.soundType) { mutableStateOf(preferences.soundType) }
     var eveTime by remember(preferences.offEveReminder) { mutableStateOf(preferences.offEveReminder) }
     var offTime by remember(preferences.offDayReminder) { mutableStateOf(preferences.offDayReminder) }
@@ -1560,6 +1619,54 @@ private fun SettingsScreen(
     var overtimeMultiplierValue by remember(preferences.overtimeMultiplier) { mutableStateOf(preferences.overtimeMultiplier.toFloat()) }
 
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val app = context.applicationContext as NoobatYarApp
+    var workLocationTitle by remember { mutableStateOf("") }
+    var workLocationRadius by remember { mutableStateOf("150") }
+    var workLocationMessage by remember { mutableStateOf<String?>(null) }
+    fun captureAndSaveWorkLocation() {
+        val title = workLocationTitle.trim()
+        val radius = workLocationRadius.toFloatOrNull()
+        if (title.isBlank() || radius == null || radius !in 30f..2000f) {
+            workLocationMessage = "نام محل و شعاع معتبر بین ۳۰ تا ۲۰۰۰ متر وارد کنید."
+            return
+        }
+        scope.launch {
+            try {
+                val fix = app.locationProvider.getFreshLocation()
+                if (fix == null) {
+                    workLocationMessage = "موقعیت فعلی دریافت نشد؛ GPS و مجوز مکان را بررسی کنید."
+                    return@launch
+                }
+                val accuracy = fix.accuracyMeters
+                if (accuracy == null || accuracy > 50f) {
+                    workLocationMessage = "دقت GPS برای ثبت محل کافی نیست${accuracy?.let { " (خطا حدود ${it.toInt()} متر)" }.orEmpty()}؛ در فضای باز دوباره تلاش کنید."
+                    return@launch
+                }
+                onSaveWorkLocation(
+                    WorkLocationEntity(
+                        title = title,
+                        latitude = fix.lat,
+                        longitude = fix.lon,
+                        allowedRadiusMeters = radius
+                    )
+                )
+                workLocationTitle = ""
+                workLocationMessage = "محل کار از GPS فعلی ذخیره شد؛ بررسی محدوده هنگام ثبت دستی تردد انجام می‌شود."
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                android.util.Log.e("SettingsScreen", "Unable to capture work location", error)
+                workLocationMessage = "ذخیره محل کار انجام نشد؛ دوباره تلاش کنید."
+            }
+        }
+    }
+    val workLocationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) captureAndSaveWorkLocation()
+        else workLocationMessage = "مجوز مکان داده نشد؛ محل کار ذخیره نشد."
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     var exactAllowed by remember {
         mutableStateOf(
@@ -1590,6 +1697,73 @@ private fun SettingsScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 14.dp)) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 20.dp)) {
             item { Text("تنظیمات شیفتینو", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+
+            item {
+                Card {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("محل‌های کار و محدوده GPS", fontWeight = FontWeight.Bold)
+                        Text(
+                            "مختصات فقط با اقدام شما از GPS فعلی ذخیره می‌شود. در زمان ثبت دستی ورود/خروج، فاصله و دقت GPS بررسی می‌شود؛ محدوده به‌تنهایی مانع ثبت تردد نیست و پایش پس‌زمینه فعال نمی‌شود.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = workLocationTitle,
+                            onValueChange = { workLocationTitle = it },
+                            label = { Text("نام محل کار") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = workLocationRadius,
+                            onValueChange = { workLocationRadius = it.filter(Char::isDigit) },
+                            label = { Text("شعاع مجاز (متر، ۳۰ تا ۲۰۰۰)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                when (app.locationProvider.permissionStatus()) {
+                                    ir.vaziri.noobatyar.location.PermissionStatus.GRANTED -> captureAndSaveWorkLocation()
+                                    ir.vaziri.noobatyar.location.PermissionStatus.DENIED ->
+                                        workLocationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                    ir.vaziri.noobatyar.location.PermissionStatus.LOCATION_OFF ->
+                                        context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ثبت محل با GPS فعلی") }
+                        workLocationMessage?.let {
+                            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (workLocations.isEmpty()) {
+                            Text("هنوز محلی ذخیره نشده است.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            workLocations.forEach { location ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(location.title, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "شعاع ${location.allowedRadiusMeters.toInt().toPersianDigits()} متر · ${"%.5f".format(location.latitude)}, ${"%.5f".format(location.longitude)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(onClick = { onDeleteWorkLocation(location.id) }) { Text("حذف") }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            }
 
             item {
                 Card {
@@ -1625,6 +1799,37 @@ private fun SettingsScreen(
                                 Text("تاریک 🌙")
                             }
                         }
+                        Text("رنگ‌بندی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        val palettes = listOf(
+                            "EMERALD" to "زمردی",
+                            "OCEAN" to "اقیانوسی",
+                            "VIOLET" to "بنفش",
+                            "CORAL" to "مرجانی",
+                            "SYSTEM" to "رنگ دستگاه"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            palettes.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { (key, label) ->
+                                        val selectPalette = {
+                                            themeColor = key
+                                            onSave(preferences.copy(themeColor = key))
+                                        }
+                                        if (themeColor == key) {
+                                            Button(onClick = selectPalette, modifier = Modifier.weight(1f)) { Text(label) }
+                                        } else {
+                                            OutlinedButton(onClick = selectPalette, modifier = Modifier.weight(1f)) { Text(label) }
+                                        }
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        Text(
+                            "هم‌رنگ با عکس‌زمینهٔ گوشی یا یکی از چهار پالت اختصاصی شیفتینو.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1945,6 +2150,64 @@ private fun SettingsScreen(
                                 Text("صدای اعلان (Notification)")
                             }
                         }
+                        HorizontalDivider()
+                        Text("هشدارهای روز کاری", fontWeight = FontWeight.SemiBold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("یادآوری پیش از شروع شیفت", modifier = Modifier.weight(1f))
+                            Switch(checked = beforeShiftReminderEnabled, onCheckedChange = { beforeShiftReminderEnabled = it })
+                        }
+                        if (beforeShiftReminderEnabled) {
+                            OutlinedTextField(
+                                value = beforeShiftMinutes,
+                                onValueChange = { beforeShiftMinutes = it.filter(Char::isDigit) },
+                                label = { Text("چند دقیقه قبل (۵ تا ۱۸۰)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("اعلان شروع شیفت و پیام انرژی‌بخش شخصی")
+                                Text("در زمان شروع شیفت؛ با نام ثبت‌شده در پروفایل", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(checked = startShiftReminderEnabled, onCheckedChange = { startShiftReminderEnabled = it })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("یادآوری پایان شیفت", modifier = Modifier.weight(1f))
+                            Switch(checked = endShiftReminderEnabled, onCheckedChange = { endShiftReminderEnabled = it })
+                        }
+                        if (endShiftReminderEnabled) {
+                            OutlinedTextField(
+                                value = endShiftMinutesAfter,
+                                onValueChange = { endShiftMinutesAfter = it.filter(Char::isDigit) },
+                                label = { Text("چند دقیقه پس از پایان (۰ تا ۱۸۰)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("یادآوری ثبت‌نشدن ورود")
+                                Text(
+                                    "فقط ثبت محلی ورود را بررسی می‌کند؛ از روی GPS تشخیص نمی‌دهد که سر کار هستی یا نه.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = missingClockInReminderEnabled, onCheckedChange = { missingClockInReminderEnabled = it })
+                        }
+                        if (missingClockInReminderEnabled) {
+                            OutlinedTextField(
+                                value = missingClockInGrace,
+                                onValueChange = { missingClockInGrace = it.filter(Char::isDigit) },
+                                label = { Text("مهلت پس از شروع شیفت (۵ تا ۱۸۰ دقیقه)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         OutlinedButton(
                             onClick = {
                                 try {
@@ -1960,7 +2223,7 @@ private fun SettingsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("تست صدای یادآور")
                         }
@@ -1969,8 +2232,27 @@ private fun SettingsScreen(
                         OutlinedButton(onClick = {
                             val normEve = normalizeTime(eveTime)
                             val normOff = normalizeTime(offTime)
-                            val valid = runCatching { LocalTime.parse(normEve); LocalTime.parse(normOff) }.isSuccess
-                            if (valid) onSave(preferences.copy(offEveReminder = normEve, offDayReminder = normOff, remindersEnabled = remindersEnabled))
+                            val beforeMinutes = beforeShiftMinutes.toIntOrNull()
+                            val endMinutes = endShiftMinutesAfter.toIntOrNull()
+                            val clockInGraceMinutes = missingClockInGrace.toIntOrNull()
+                            val valid = runCatching { LocalTime.parse(normEve); LocalTime.parse(normOff) }.isSuccess &&
+                                (!beforeShiftReminderEnabled || beforeMinutes in 5..180) &&
+                                (!endShiftReminderEnabled || endMinutes in 0..180) &&
+                                (!missingClockInReminderEnabled || clockInGraceMinutes in 5..180)
+                            if (valid) onSave(
+                                preferences.copy(
+                                    offEveReminder = normEve,
+                                    offDayReminder = normOff,
+                                    remindersEnabled = remindersEnabled,
+                                    shiftReminderBeforeEnabled = beforeShiftReminderEnabled,
+                                    shiftReminderBeforeMinutes = beforeMinutes ?: preferences.shiftReminderBeforeMinutes,
+                                    shiftReminderStartEnabled = startShiftReminderEnabled,
+                                    shiftReminderEndEnabled = endShiftReminderEnabled,
+                                    shiftReminderEndMinutesAfter = endMinutes ?: preferences.shiftReminderEndMinutesAfter,
+                                    missingClockInReminderEnabled = missingClockInReminderEnabled,
+                                    missingClockInGraceMinutes = clockInGraceMinutes ?: preferences.missingClockInGraceMinutes
+                                )
+                            ) else Toast.makeText(context, "زمان و فاصله هشدارها را بررسی کنید.", Toast.LENGTH_SHORT).show()
                         }, modifier = Modifier.fillMaxWidth()) { Text("ذخیره زمان یادآورها") }
                         OutlinedButton(onClick = onRequestNotifications, modifier = Modifier.fillMaxWidth()) { Text(if (notificationAllowed) "اجازه اعلان فعال است ✓" else "فعال‌کردن اجازه اعلان") }
                         OutlinedButton(onClick = onRequestExactAlarms, modifier = Modifier.fillMaxWidth()) { Text(if (exactAllowed) "اجازه آلارم دقیق فعال است ✓" else "تنظیم اجازه آلارم دقیق") }
@@ -2022,6 +2304,7 @@ private fun persianMonth(month: Int): String = when (month) {
 }
 
 private fun exportAndShareXlsxReport(
+    scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
     preferences: UserPreferences,
     shifts: List<ShiftEntity>,
@@ -2029,10 +2312,14 @@ private fun exportAndShareXlsxReport(
     year: Int,
     month: Int
 ) {
-    try {
-        val app = context.applicationContext as ir.vaziri.noobatyar.NoobatYarApp
-        val scope = kotlinx.coroutines.MainScope()
-        scope.launch(Dispatchers.IO) {
+    val app = context.applicationContext as? ir.vaziri.noobatyar.NoobatYarApp
+    if (app == null) {
+        Toast.makeText(context, "برنامه برای تولید گزارش آماده نیست.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    scope.launch(Dispatchers.IO) {
+        try {
             val events = app.database.attendanceEventDao().getAllOnce()
             val xlsxBytes = AccountingReportExporter.generateXlsxReportBytes(
                 preferences = preferences,
@@ -2044,7 +2331,11 @@ private fun exportAndShareXlsxReport(
             )
 
             val fileName = "NoobatYar_Report_${year}_${"%02d".format(month)}.xlsx"
-            val file = java.io.File(context.cacheDir, fileName)
+            val exportDirectory = java.io.File(context.cacheDir, "exports")
+            if (!exportDirectory.exists() && !exportDirectory.mkdirs()) {
+                error("Unable to create report export directory")
+            }
+            val file = java.io.File(exportDirectory, fileName)
             file.writeBytes(xlsxBytes)
 
             withContext(Dispatchers.Main) {
@@ -2059,8 +2350,13 @@ private fun exportAndShareXlsxReport(
 
                 context.startActivity(Intent.createChooser(shareIntent, "دانلود و اشتراک‌گذاری فایل اکسل (.xlsx)"))
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.e("ReportExport", "Unable to generate or share XLSX report", error)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "خطا در تولید فایل اکسل: ${error.localizedMessage ?: "خطای نامشخص"}", Toast.LENGTH_LONG).show()
+            }
         }
-    } catch (e: Exception) {
-        Toast.makeText(context, "خطا در تولید فایل اکسل: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
     }
 }

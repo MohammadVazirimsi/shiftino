@@ -8,10 +8,18 @@ import kotlin.math.sqrt
 
 object AttendanceVerificationService {
 
+    enum class GeofenceStatus { WITHIN, OUTSIDE, UNCERTAIN }
+
     data class VerificationResult(
         val isVerified: Boolean,
         val method: String,
         val distanceMeters: Float? = null,
+        val message: String
+    )
+
+    data class GeofenceAssessment(
+        val status: GeofenceStatus,
+        val distanceMeters: Float,
         val message: String
     )
 
@@ -51,6 +59,36 @@ object AttendanceVerificationService {
                 message = "خارج از محدوده مجاز (فاصله: %.1f متر، حداکثر مجاز: %.0f متر)".format(dist, targetLocation.allowedRadiusMeters)
             )
         }
+    }
+
+    fun assessGpsLocation(
+        userLat: Double,
+        userLon: Double,
+        accuracyMeters: Float?,
+        targetLocation: WorkLocationEntity
+    ): GeofenceAssessment? {
+        if (!userLat.isFinite() || userLat !in -90.0..90.0 ||
+            !userLon.isFinite() || userLon !in -180.0..180.0 ||
+            !targetLocation.latitude.isFinite() || targetLocation.latitude !in -90.0..90.0 ||
+            !targetLocation.longitude.isFinite() || targetLocation.longitude !in -180.0..180.0 ||
+            !targetLocation.allowedRadiusMeters.isFinite() || targetLocation.allowedRadiusMeters <= 0f ||
+            accuracyMeters == null || !accuracyMeters.isFinite() || accuracyMeters < 0f
+        ) return null
+
+        val distance = calculateDistanceMeters(userLat, userLon, targetLocation.latitude, targetLocation.longitude)
+        if (!distance.isFinite()) return null
+        val uncertainty = accuracyMeters
+        val status = when {
+            distance + uncertainty <= targetLocation.allowedRadiusMeters -> GeofenceStatus.WITHIN
+            distance - uncertainty > targetLocation.allowedRadiusMeters -> GeofenceStatus.OUTSIDE
+            else -> GeofenceStatus.UNCERTAIN
+        }
+        val message = when (status) {
+            GeofenceStatus.WITHIN -> "موقعیت با درنظرگرفتن دقت GPS داخل محدوده است."
+            GeofenceStatus.OUTSIDE -> "موقعیت با درنظرگرفتن دقت GPS خارج از محدوده است."
+            GeofenceStatus.UNCERTAIN -> "به‌دلیل دقت GPS، حضور در محدوده قابل تشخیص قطعی نیست."
+        }
+        return GeofenceAssessment(status, distance, message)
     }
 
     fun verifyWifiSsid(
