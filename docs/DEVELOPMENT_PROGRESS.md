@@ -23,7 +23,7 @@
 
 - `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
 - **۴۶ تست JVM موفق، بدون شکست یا تست ردشده؛ lint، build دیباگ و build ریلیز موفق.**
-- همین اعتبارسنجی محلی پس از اصلاحات نهایی دوباره موفق شد؛ نتیجهٔ CI مربوط به این commit تا پایان اجرای workflow تأییدشده محسوب نمی‌شود.
+- اجرای CI همین commit نیز موفق شد: [49081552580](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49081552580).
 - جزئیات و محدودیت‌های تست در `TEST_REPORT.md` ثبت شده‌اند.
 
 ## محدودیت‌ها و موارد تأییدنشده
