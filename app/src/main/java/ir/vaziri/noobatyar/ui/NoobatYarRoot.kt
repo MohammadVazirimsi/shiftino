@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -136,10 +137,14 @@ fun NoobatYarRoot(
     var selectedTab by remember { mutableStateOf(MainTab.HOME) }
 
     LaunchedEffect(shifts, preferences) {
-        if (shifts.isNotEmpty()) {
+        try {
             withContext(Dispatchers.Default) {
-                runCatching { ShiftAlarmScheduler.scheduleAll(context, shifts, preferences) }
+                ShiftAlarmScheduler.scheduleAll(context, shifts, preferences)
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.e("NoobatYarRoot", "Unable to reconcile shift reminders", error)
         }
     }
 
@@ -267,8 +272,12 @@ fun NoobatYarRoot(
             }
         }
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (selectedTab) {
+        Box(
+            Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(Modifier.fillMaxSize().widthIn(max = 720.dp)) {
+                when (selectedTab) {
                 MainTab.HOME -> DashboardScreen(
                     name = preferences.displayName,
                     shifts = shifts,
@@ -368,6 +377,7 @@ fun NoobatYarRoot(
                         }
                     }
                 )
+                }
             }
         }
     }
@@ -1613,6 +1623,8 @@ private fun SettingsScreen(
     var missingClockInReminderEnabled by remember(preferences.missingClockInReminderEnabled) { mutableStateOf(preferences.missingClockInReminderEnabled) }
     var missingClockInGrace by remember(preferences.missingClockInGraceMinutes) { mutableStateOf(preferences.missingClockInGraceMinutes.toString()) }
     var soundType by remember(preferences.soundType) { mutableStateOf(preferences.soundType) }
+    var reminderSoundEnabled by remember(preferences.soundEnabled) { mutableStateOf(preferences.soundEnabled) }
+    var reminderVibrationEnabled by remember(preferences.vibrationEnabled) { mutableStateOf(preferences.vibrationEnabled) }
     var eveTime by remember(preferences.offEveReminder) { mutableStateOf(preferences.offEveReminder) }
     var offTime by remember(preferences.offDayReminder) { mutableStateOf(preferences.offDayReminder) }
     var divisorText by remember(preferences.hourlyDivisor) { mutableStateOf(preferences.hourlyDivisor.toString()) }
@@ -1662,10 +1674,16 @@ private fun SettingsScreen(
         }
     }
     val workLocationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) captureAndSaveWorkLocation()
-        else workLocationMessage = "مجوز مکان داده نشد؛ محل کار ذخیره نشد."
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        when (app.locationProvider.permissionStatus()) {
+            ir.vaziri.noobatyar.location.PermissionStatus.GRANTED,
+            ir.vaziri.noobatyar.location.PermissionStatus.APPROXIMATE -> captureAndSaveWorkLocation()
+            ir.vaziri.noobatyar.location.PermissionStatus.LOCATION_OFF ->
+                workLocationMessage = "موقعیت مکانی خاموش است؛ ابتدا GPS را روشن کنید."
+            ir.vaziri.noobatyar.location.PermissionStatus.DENIED ->
+                workLocationMessage = "مجوز مکان داده نشد؛ محل کار ذخیره نشد."
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var exactAllowed by remember {
@@ -1728,9 +1746,15 @@ private fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 when (app.locationProvider.permissionStatus()) {
-                                    ir.vaziri.noobatyar.location.PermissionStatus.GRANTED -> captureAndSaveWorkLocation()
+                                    ir.vaziri.noobatyar.location.PermissionStatus.GRANTED,
+                                    ir.vaziri.noobatyar.location.PermissionStatus.APPROXIMATE -> captureAndSaveWorkLocation()
                                     ir.vaziri.noobatyar.location.PermissionStatus.DENIED ->
-                                        workLocationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        workLocationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
                                     ir.vaziri.noobatyar.location.PermissionStatus.LOCATION_OFF ->
                                         context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                                 }
@@ -2136,6 +2160,26 @@ private fun SettingsScreen(
                             Switch(checked = remindersEnabled, onCheckedChange = { remindersEnabled = it; onSave(preferences.copy(remindersEnabled = it)) })
                         }
                         Text("نوع صدای یادآوری:", style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("پخش صدا", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = reminderSoundEnabled,
+                                onCheckedChange = {
+                                    reminderSoundEnabled = it
+                                    onSave(preferences.copy(soundEnabled = it))
+                                }
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("لرزش هنگام یادآوری", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = reminderVibrationEnabled,
+                                onCheckedChange = {
+                                    reminderVibrationEnabled = it
+                                    onSave(preferences.copy(vibrationEnabled = it))
+                                }
+                            )
+                        }
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = soundType == "DEFAULT", onClick = { soundType = "DEFAULT"; onSave(preferences.copy(soundType = "DEFAULT")) })
@@ -2210,16 +2254,25 @@ private fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                try {
+                                if (!reminderSoundEnabled) {
+                                    Toast.makeText(context, "صدای یادآوری غیرفعال است.", Toast.LENGTH_SHORT).show()
+                                } else try {
                                     val soundUri = when (soundType) {
                                         "ALARM" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                                         "NOTIFICATION" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                                         else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                                     }
                                     val ringtone = RingtoneManager.getRingtone(context, soundUri)
-                                    ringtone.play()
-                                    Toast.makeText(context, "پخش صدای یادآوری...", Toast.LENGTH_SHORT).show()
-                                } catch (_: Exception) { }
+                                    if (ringtone == null) {
+                                        Toast.makeText(context, "صدای انتخاب‌شده در دستگاه در دسترس نیست.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        ringtone.play()
+                                        Toast.makeText(context, "پخش صدای یادآوری...", Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (error: Exception) {
+                                    android.util.Log.e("SettingsScreen", "Unable to preview reminder sound", error)
+                                    Toast.makeText(context, "پخش صدای یادآوری ممکن نشد.", Toast.LENGTH_SHORT).show()
+                                }
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -2244,6 +2297,8 @@ private fun SettingsScreen(
                                     offEveReminder = normEve,
                                     offDayReminder = normOff,
                                     remindersEnabled = remindersEnabled,
+                                    soundEnabled = reminderSoundEnabled,
+                                    vibrationEnabled = reminderVibrationEnabled,
                                     shiftReminderBeforeEnabled = beforeShiftReminderEnabled,
                                     shiftReminderBeforeMinutes = beforeMinutes ?: preferences.shiftReminderBeforeMinutes,
                                     shiftReminderStartEnabled = startShiftReminderEnabled,

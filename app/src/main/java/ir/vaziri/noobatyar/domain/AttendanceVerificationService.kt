@@ -91,6 +91,15 @@ object AttendanceVerificationService {
         return GeofenceAssessment(status, distance, message)
     }
 
+    fun attendanceVerificationStatus(
+        assessment: GeofenceAssessment?,
+        hasConfiguredWorkLocations: Boolean
+    ): String = when (assessment?.status) {
+        GeofenceStatus.WITHIN -> "APPROVED"
+        GeofenceStatus.OUTSIDE, GeofenceStatus.UNCERTAIN -> "NEEDS_REVIEW"
+        null -> if (hasConfiguredWorkLocations) "NEEDS_REVIEW" else "APPROVED"
+    }
+
     fun verifyWifiSsid(
         currentSsid: String,
         targetLocation: WorkLocationEntity

@@ -17,10 +17,16 @@ import java.time.ZoneId
 
 object ShiftAlarmScheduler {
     private val tehran = ZoneId.of("Asia/Tehran")
+    private const val SCHEDULER_STATE = "shift_alarm_scheduler"
+    private const val TRACKED_SHIFT_DATES = "tracked_shift_dates"
 
+    @Synchronized
     fun scheduleAll(context: Context, shifts: List<ShiftEntity>, preferences: UserPreferences) {
+        val state = context.getSharedPreferences(SCHEDULER_STATE, Context.MODE_PRIVATE)
+        val previouslyScheduled = state.getStringSet(TRACKED_SHIFT_DATES, emptySet()).orEmpty().toSet()
         if (!preferences.remindersEnabled) {
-            shifts.forEach { cancelDay(context, it.jalaliDate) }
+            (previouslyScheduled + shifts.map { it.jalaliDate }).forEach { cancelDay(context, it) }
+            state.edit().remove(TRACKED_SHIFT_DATES).apply()
             return
         }
 
@@ -32,6 +38,9 @@ object ShiftAlarmScheduler {
             val dt = runCatching { JalaliDate.parse(shift.jalaliDate).toGregorian() }.getOrNull()
             dt != null && !dt.isBefore(fromDate) && !dt.isAfter(toDate)
         }
+        val currentDates = upcomingShifts.mapTo(mutableSetOf()) { it.jalaliDate }
+        ShiftReminderPlanner.datesToCancel(previouslyScheduled, currentDates)
+            .forEach { cancelDay(context, it) }
 
         upcomingShifts.forEach { shift ->
             runCatching {
@@ -42,6 +51,7 @@ object ShiftAlarmScheduler {
                 Log.e("ShiftAlarmScheduler", "Unable to schedule reminders for ${shift.jalaliDate}", error)
             }
         }
+        state.edit().putStringSet(TRACKED_SHIFT_DATES, currentDates).apply()
     }
 
     fun scheduleOffDay(context: Context, jalaliDate: String, preferences: UserPreferences) {
@@ -50,8 +60,20 @@ object ShiftAlarmScheduler {
         val day = parsed.toGregorian()
         val eveTime = parseTime(preferences.offEveReminder)
         val dayTime = parseTime(preferences.offDayReminder)
-        schedule(context, day.minusDays(1).atTime(eveTime), jalaliDate, "eve", soundType = preferences.soundType, displayName = preferences.displayName)
-        schedule(context, day.atTime(dayTime), jalaliDate, "today", soundType = preferences.soundType, displayName = preferences.displayName)
+        schedule(
+            context, day.minusDays(1).atTime(eveTime), jalaliDate, "eve",
+            soundType = preferences.soundType,
+            displayName = preferences.displayName,
+            soundEnabled = preferences.soundEnabled,
+            vibrationEnabled = preferences.vibrationEnabled
+        )
+        schedule(
+            context, day.atTime(dayTime), jalaliDate, "today",
+            soundType = preferences.soundType,
+            displayName = preferences.displayName,
+            soundEnabled = preferences.soundEnabled,
+            vibrationEnabled = preferences.vibrationEnabled
+        )
     }
 
     fun scheduleShift(
@@ -84,7 +106,9 @@ object ShiftAlarmScheduler {
                 reminder.kind,
                 reminder.shiftStart,
                 preferences.soundType,
-                preferences.displayName
+                preferences.displayName,
+                preferences.soundEnabled,
+                preferences.vibrationEnabled
             )
         }
     }
@@ -112,12 +136,14 @@ object ShiftAlarmScheduler {
         kind: String,
         startTime: String? = null,
         soundType: String = "DEFAULT",
-        displayName: String = ""
+        displayName: String = "",
+        soundEnabled: Boolean = true,
+        vibrationEnabled: Boolean = true
     ) {
         val triggerAt = dateTime.atZone(tehran).toInstant().toEpochMilli()
         if (triggerAt <= System.currentTimeMillis()) return
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pending = pendingIntent(context, date, kind, startTime, soundType, displayName)
+        val pending = pendingIntent(context, date, kind, startTime, soundType, displayName, soundEnabled, vibrationEnabled)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
@@ -153,7 +179,9 @@ object ShiftAlarmScheduler {
         kind: String,
         startTime: String? = null,
         soundType: String = "DEFAULT",
-        displayName: String = ""
+        displayName: String = "",
+        soundEnabled: Boolean = true,
+        vibrationEnabled: Boolean = true
     ): PendingIntent {
         val intent = Intent(context, ShiftAlarmReceiver::class.java).apply {
             action = "ir.vaziri.noobatyar.LOCAL_REMINDER_${date}_${kind}"
@@ -162,6 +190,8 @@ object ShiftAlarmScheduler {
             putExtra(ShiftAlarmReceiver.EXTRA_SHIFT_START, startTime)
             putExtra(ShiftAlarmReceiver.EXTRA_SOUND_TYPE, soundType)
             putExtra(ShiftAlarmReceiver.EXTRA_DISPLAY_NAME, displayName)
+            putExtra(ShiftAlarmReceiver.EXTRA_SOUND_ENABLED, soundEnabled)
+            putExtra(ShiftAlarmReceiver.EXTRA_VIBRATION_ENABLED, vibrationEnabled)
         }
         val requestCode = ("$date-$kind").hashCode() and 0x7fffffff
         return PendingIntent.getBroadcast(

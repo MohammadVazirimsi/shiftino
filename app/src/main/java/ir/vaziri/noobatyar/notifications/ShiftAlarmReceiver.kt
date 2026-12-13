@@ -27,6 +27,8 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
         val shiftStart = intent.getStringExtra(EXTRA_SHIFT_START).orEmpty()
         val soundType = intent.getStringExtra(EXTRA_SOUND_TYPE) ?: "DEFAULT"
         val displayName = intent.getStringExtra(EXTRA_DISPLAY_NAME)?.trim().orEmpty()
+        val soundEnabled = intent.getBooleanExtra(EXTRA_SOUND_ENABLED, true)
+        val vibrationEnabled = intent.getBooleanExtra(EXTRA_VIBRATION_ENABLED, true)
 
         if (kind == "clock_in_nudge") {
             val pendingResult = goAsync()
@@ -44,7 +46,7 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
                         !AttendanceNudgePolicy.shouldRemind(summary?.actualStart, events.map { it.eventType })
                     }
                     if (!hasClockIn) {
-                        postReminder(context, date, kind, shiftStart, soundType, displayName)
+                        postReminder(context, date, kind, shiftStart, soundType, displayName, soundEnabled, vibrationEnabled)
                     }
                 } catch (error: Exception) {
                     Log.e("ShiftAlarmReceiver", "Unable to check clock-in state for reminder date $date", error)
@@ -55,7 +57,7 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
             return
         }
 
-        postReminder(context, date, kind, shiftStart, soundType, displayName)
+        postReminder(context, date, kind, shiftStart, soundType, displayName, soundEnabled, vibrationEnabled)
     }
 
     private fun postReminder(
@@ -64,7 +66,9 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
         kind: String,
         shiftStart: String,
         soundType: String,
-        displayName: String
+        displayName: String,
+        soundEnabled: Boolean,
+        vibrationEnabled: Boolean
     ) {
         val soundUri = when (soundType) {
             "ALARM" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -72,7 +76,7 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
             else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         } ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
-        val channelId = "shiftino_reminders_$soundType"
+        val channelId = "shiftino_reminders_${soundType}_sound_${soundEnabled}_vibration_${vibrationEnabled}"
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val audioAttributes = android.media.AudioAttributes.Builder()
@@ -83,17 +87,22 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
                 )
                 .build()
 
-            val channelName = when (soundType) {
+            val baseChannelName = when (soundType) {
                 "ALARM" -> "آلارم‌های شیفتینو"
                 "NOTIFICATION" -> "اعلان‌های شیفتینو"
                 else -> "یادآورهای شیفتینو"
             }
+            val channelName = buildString {
+                append(baseChannelName)
+                if (!soundEnabled) append(" بدون صدا")
+                if (!vibrationEnabled) append(" بدون لرزش")
+            }
 
             val channel = NotificationChannel(channelId, channelName, NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "یادآوری روزهای استراحت و برنامه کاری شیفتینو"
-                setSound(soundUri, audioAttributes)
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 500, 200, 500)
+                setSound(if (soundEnabled) soundUri else null, if (soundEnabled) audioAttributes else null)
+                enableVibration(vibrationEnabled)
+                vibrationPattern = if (vibrationEnabled) longArrayOf(0, 500, 200, 500) else longArrayOf(0)
             }
             manager?.createNotificationChannel(channel)
         }
@@ -128,11 +137,14 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
             .setStyle(NotificationCompat.BigTextStyle().bigText("$body\nتاریخ: $date"))
             .setContentIntent(openApp)
             .setAutoCancel(true)
-            .setSound(soundUri)
+            .setSound(if (soundEnabled) soundUri else null)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+            .setDefaults(
+                (if (vibrationEnabled) NotificationCompat.DEFAULT_VIBRATE else 0) or
+                    NotificationCompat.DEFAULT_LIGHTS
+            )
 
         try {
             NotificationManagerCompat.from(context).notify(("$date-$kind").hashCode(), builder.build())
@@ -147,6 +159,8 @@ class ShiftAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_SHIFT_START = "shift_start"
         const val EXTRA_SOUND_TYPE = "sound_type"
         const val EXTRA_DISPLAY_NAME = "display_name"
+        const val EXTRA_SOUND_ENABLED = "sound_enabled"
+        const val EXTRA_VIBRATION_ENABLED = "vibration_enabled"
         const val CHANNEL_ID = "shiftino_reminders"
     }
 }
