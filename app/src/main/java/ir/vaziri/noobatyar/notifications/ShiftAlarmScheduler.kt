@@ -8,6 +8,7 @@ import android.os.Build
 import ir.vaziri.noobatyar.data.ShiftEntity
 import ir.vaziri.noobatyar.data.UserPreferences
 import ir.vaziri.noobatyar.domain.JalaliDate
+import ir.vaziri.noobatyar.domain.ShiftReminderPlanner
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -24,7 +25,7 @@ object ShiftAlarmScheduler {
 
         val today = LocalDate.now(tehran)
         val fromDate = today.minusDays(1)
-        val toDate = today.plusDays(35) // Horizon: only schedule alarms for next 35 days (max ~70 alarms)
+        val toDate = today.plusDays(35) // Schedule a bounded rolling horizon; per-day alarms depend on enabled reminders.
 
         val upcomingShifts = shifts.filter { shift ->
             val dt = runCatching { JalaliDate.parse(shift.jalaliDate).toGregorian() }.getOrNull()
@@ -35,7 +36,7 @@ object ShiftAlarmScheduler {
             runCatching {
                 cancelDay(context, shift.jalaliDate)
                 if (shift.isOff) scheduleOffDay(context, shift.jalaliDate, preferences)
-                else if (!shift.startTime.isNullOrBlank()) scheduleShift(context, shift.jalaliDate, shift.startTime, shift.endTime, preferences.soundType)
+                else if (!shift.startTime.isNullOrBlank()) scheduleShift(context, shift.jalaliDate, shift.startTime, shift.endTime, preferences)
             }
         }
     }
@@ -46,8 +47,8 @@ object ShiftAlarmScheduler {
         val day = parsed.toGregorian()
         val eveTime = parseTime(preferences.offEveReminder)
         val dayTime = parseTime(preferences.offDayReminder)
-        schedule(context, day.minusDays(1).atTime(eveTime), jalaliDate, "eve", soundType = preferences.soundType)
-        schedule(context, day.atTime(dayTime), jalaliDate, "today", soundType = preferences.soundType)
+        schedule(context, day.minusDays(1).atTime(eveTime), jalaliDate, "eve", soundType = preferences.soundType, displayName = preferences.displayName)
+        schedule(context, day.atTime(dayTime), jalaliDate, "today", soundType = preferences.soundType, displayName = preferences.displayName)
     }
 
     fun scheduleShift(
@@ -55,19 +56,33 @@ object ShiftAlarmScheduler {
         jalaliDate: String,
         startTime: String,
         endTime: String? = null,
-        soundType: String = "DEFAULT"
+        preferences: UserPreferences
     ) {
+        if (!preferences.remindersEnabled) return
         val parsed = runCatching { JalaliDate.parse(jalaliDate) }.getOrNull() ?: return
         val date = parsed.toGregorian()
-        val start = try { LocalTime.parse(startTime) } catch (_: Exception) { null }
-        if (start != null) {
-            schedule(context, date.atTime(start).minusMinutes(30), jalaliDate, "shift", startTime, soundType)
-        }
-
-        val end = try { LocalTime.parse(endTime ?: "") } catch (_: Exception) { null }
-        if (end != null) {
-            val endDateTime = if (start != null && (end.isBefore(start) || end == start)) date.plusDays(1).atTime(end) else date.atTime(end)
-            schedule(context, endDateTime.plusMinutes(15), jalaliDate, "shift_end", endTime, soundType)
+        ShiftReminderPlanner.plan(
+            date = date,
+            startTime = startTime,
+            endTime = endTime,
+            remindersEnabled = preferences.remindersEnabled,
+            beforeEnabled = preferences.shiftReminderBeforeEnabled,
+            beforeMinutes = preferences.shiftReminderBeforeMinutes,
+            startEnabled = preferences.shiftReminderStartEnabled,
+            endEnabled = preferences.shiftReminderEndEnabled,
+            endMinutesAfter = preferences.shiftReminderEndMinutesAfter,
+            missingClockInReminderEnabled = preferences.missingClockInReminderEnabled,
+            missingClockInGraceMinutes = preferences.missingClockInGraceMinutes
+        ).forEach { reminder ->
+            schedule(
+                context,
+                reminder.scheduledAt,
+                jalaliDate,
+                reminder.kind,
+                reminder.shiftStart,
+                preferences.soundType,
+                preferences.displayName
+            )
         }
     }
 
@@ -78,6 +93,9 @@ object ShiftAlarmScheduler {
             cancel(context, jalaliDate, "eve")
             cancel(context, jalaliDate, "today")
             cancel(context, jalaliDate, "shift")
+            cancel(context, jalaliDate, "shift_before")
+            cancel(context, jalaliDate, "shift_start")
+            cancel(context, jalaliDate, "clock_in_nudge")
             cancel(context, jalaliDate, "shift_end")
         }
     }
@@ -88,12 +106,13 @@ object ShiftAlarmScheduler {
         date: String,
         kind: String,
         startTime: String? = null,
-        soundType: String = "DEFAULT"
+        soundType: String = "DEFAULT",
+        displayName: String = ""
     ) {
         val triggerAt = dateTime.atZone(tehran).toInstant().toEpochMilli()
         if (triggerAt <= System.currentTimeMillis()) return
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val pending = pendingIntent(context, date, kind, startTime, soundType)
+        val pending = pendingIntent(context, date, kind, startTime, soundType, displayName)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
@@ -123,7 +142,8 @@ object ShiftAlarmScheduler {
         date: String,
         kind: String,
         startTime: String? = null,
-        soundType: String = "DEFAULT"
+        soundType: String = "DEFAULT",
+        displayName: String = ""
     ): PendingIntent {
         val intent = Intent(context, ShiftAlarmReceiver::class.java).apply {
             action = "ir.vaziri.noobatyar.LOCAL_REMINDER_${date}_${kind}"
@@ -131,6 +151,7 @@ object ShiftAlarmScheduler {
             putExtra(ShiftAlarmReceiver.EXTRA_KIND, kind)
             putExtra(ShiftAlarmReceiver.EXTRA_SHIFT_START, startTime)
             putExtra(ShiftAlarmReceiver.EXTRA_SOUND_TYPE, soundType)
+            putExtra(ShiftAlarmReceiver.EXTRA_DISPLAY_NAME, displayName)
         }
         val requestCode = ("$date-$kind").hashCode() and 0x7fffffff
         return PendingIntent.getBroadcast(

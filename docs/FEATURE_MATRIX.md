@@ -2,7 +2,7 @@
 
 | Feature | Kasra (کسرا) | Attency (اتنسی) | Supershift | Shiftino (نوبت‌یار) | Status in Shiftino |
 |---|---|---|---|---|---|
-| **GPS Geofenced Attendance** | ✅ | ✅ | ❌ | ⚠️ | **Partial: foreground, one-shot GPS exists; geofence configuration and background attendance are not wired** |
+| **GPS Geofenced Attendance** | ✅ | ✅ | ❌ | ⚠️ | **Partial: user-managed locations and uncertainty-aware foreground checks are wired; no background geofence/automatic attendance** |
 | **Append-Only Attendance Log** | ✅ | ❌ | ❌ | ✅ | **Implemented** |
 | **Offline-First Event Queue** | ✅ | ✅ | ❌ | ✅ | **Implemented** |
 | **1405 Iran Labor Law Payroll** | ✅ | ❌ | ❌ | ✅ | **Implemented** |
@@ -21,4 +21,8 @@
 
 ### GPS implementation boundary
 
-Shiftino currently requests a fresh foreground location for a manual attendance action. A user can explicitly turn GPS off and record manually. Work-location/radius configuration is not connected to the attendance flow, and there is no background geofence monitoring or automatic clock-in/out. Do not treat geofenced attendance as implemented or verified.
+Users can save or remove work locations by explicitly capturing a fresh foreground GPS fix and choosing a radius (30–2,000 m). At a manual clock-in/out, the nearest saved location is evaluated using both distance and reported accuracy; ambiguous or out-of-range events remain recordable but are marked for review. Users can also explicitly record without GPS. This is foreground evidence only: there is no background geofence monitoring or automatic clock-in/out, and device-level behavior has not been verified.
+
+### Shift reminders
+
+Users can independently enable or disable pre-shift, shift-start, shift-end, and missing-clock-in reminders. The pre-shift lead time, end delay, and missing-clock-in grace period are configurable. The start reminder includes a personalized encouraging message. A grace reminder checks only whether a clock-in exists in local app data; it does not inspect GPS or conclude that the employee is absent. Alarm delivery depends on Android notification/alarm permissions and has not been verified on a device.

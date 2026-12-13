@@ -13,8 +13,9 @@
     <application
         android:name=".NoobatYarApp"
         android:allowBackup="false"
-        android:icon="@android:drawable/ic_menu_my_calendar"
+        android:icon="@mipmap/ic_launcher"
         android:label="شیفتینو"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Shiftino">
 

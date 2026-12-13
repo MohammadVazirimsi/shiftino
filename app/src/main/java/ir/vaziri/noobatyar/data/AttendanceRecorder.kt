@@ -3,6 +3,7 @@ package ir.vaziri.noobatyar.data
 import androidx.room.withTransaction
 import ir.vaziri.noobatyar.domain.JalaliDate
 import ir.vaziri.noobatyar.domain.AttendanceTransitionPolicy
+import ir.vaziri.noobatyar.domain.AttendanceVerificationService
 import ir.vaziri.noobatyar.location.AddressInfo
 import ir.vaziri.noobatyar.location.FixedLocation
 import ir.vaziri.noobatyar.location.PermissionStatus
@@ -48,7 +49,8 @@ class AttendanceRecorder(private val db: NoobatYarDatabase) {
         address: AddressInfo?,
         permission: PermissionStatus = PermissionStatus.GRANTED,
         note: String = "",
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        workLocations: List<WorkLocationEntity> = emptyList()
     ): RecordResult = db.withTransaction {
         val latestClockEvent = events.getLatestClockEvent()
         val rejection = AttendanceTransitionPolicy.rejectionMessage(type, latestClockEvent?.eventType)
@@ -56,6 +58,30 @@ class AttendanceRecorder(private val db: NoobatYarDatabase) {
 
         val hasFix = fix != null
         val date = jalaliKey(now)
+        val nearestAssessment = fix?.let { currentFix ->
+            workLocations.mapNotNull { location ->
+                val distance = AttendanceVerificationService.calculateDistanceMeters(
+                    currentFix.lat,
+                    currentFix.lon,
+                    location.latitude,
+                    location.longitude
+                )
+                if (!distance.isFinite()) return@mapNotNull null
+                Triple(
+                    location,
+                    distance,
+                    AttendanceVerificationService.assessGpsLocation(
+                        currentFix.lat,
+                        currentFix.lon,
+                        currentFix.accuracyMeters,
+                        location
+                    )
+                )
+            }.minByOrNull { (_, distance, _) -> distance }
+        }
+        val selectedLocation = nearestAssessment?.first
+        val distanceFromWorkplace = nearestAssessment?.second
+        val assessment = nearestAssessment?.third
         val entity = AttendanceEventEntity(
             eventUuid = UUID.randomUUID().toString(),
             jalaliDate = date,
@@ -66,9 +92,31 @@ class AttendanceRecorder(private val db: NoobatYarDatabase) {
             latitude = fix?.lat,
             longitude = fix?.lon,
             accuracyMeters = fix?.accuracyMeters,
+            locationTimestamp = fix?.fixTimeMillis,
             address = if (hasFix) address?.address.orEmpty() else "",
             cityName = if (hasFix) address?.city.orEmpty() else "",
             provinceName = if (hasFix) address?.province.orEmpty() else "",
+            workLocationId = selectedLocation?.id,
+            workLocationName = selectedLocation?.title.orEmpty(),
+            distanceFromWorkplaceMeters = distanceFromWorkplace,
+            isWithinGeofence = when (assessment?.status) {
+                AttendanceVerificationService.GeofenceStatus.WITHIN -> true
+                AttendanceVerificationService.GeofenceStatus.OUTSIDE -> false
+                AttendanceVerificationService.GeofenceStatus.UNCERTAIN, null -> null
+            },
+            locationSource = if (hasFix) "FUSED_CURRENT" else "NONE",
+            permissionStatus = permission.name,
+            locationQualityStatus = when {
+                fix?.accuracyMeters == null -> "UNAVAILABLE"
+                fix.accuracyMeters <= 50f -> "GOOD"
+                else -> "LOW_ACCURACY"
+            },
+            verificationStatus = when (assessment?.status) {
+                AttendanceVerificationService.GeofenceStatus.OUTSIDE,
+                AttendanceVerificationService.GeofenceStatus.UNCERTAIN -> "NEEDS_REVIEW"
+                AttendanceVerificationService.GeofenceStatus.WITHIN -> "APPROVED"
+                null -> if (selectedLocation != null) "NEEDS_REVIEW" else "APPROVED"
+            },
             googleMapsUrl = if (hasFix) "https://maps.google.com/?q=${fix.lat},${fix.lon}" else "",
             relatedEventId = if (type == "CLOCK_OUT") latestClockEvent?.id else null,
             note = note

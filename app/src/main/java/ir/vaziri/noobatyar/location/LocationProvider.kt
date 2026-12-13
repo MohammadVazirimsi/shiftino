@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import ir.vaziri.noobatyar.domain.LocationFixPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -56,9 +57,18 @@ class LocationProvider(private val context: Context) {
                     cont.invokeOnCancellation { cts.cancel() }
                     client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
                         .addOnSuccessListener { loc ->
-                            cont.resume(loc?.let {
+                        val fix = loc?.let {
                                 FixedLocation(it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else null, it.time)
-                            })
+                        }?.takeIf {
+                            LocationFixPolicy.isUsable(
+                                latitude = it.lat,
+                                longitude = it.lon,
+                                accuracyMeters = it.accuracyMeters,
+                                fixTimeMillis = it.fixTimeMillis,
+                                nowMillis = System.currentTimeMillis()
+                            )
+                        }
+                        cont.resume(fix)
                         }
                         .addOnFailureListener { cont.resume(null) }
                 }

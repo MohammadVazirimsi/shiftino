@@ -42,7 +42,10 @@
   - `BackupManager`: JSON/Text backup serialization and parsing.
 
 ### 3. Data Layer (`ir.vaziri.noobatyar.data`)
-- **Room Database (`NoobatYarDatabase`)**: Local SQLite database with version 5 schema.
+- **Room Database (`NoobatYarDatabase`)**: Local SQLite database with version 6 schema.
 - **Append-Only Attendance Event Store (`AttendanceEventEntity`)**: Immutable event log storing UUIDs, timestamps, coordinates, accuracy, geofence status, and verification states.
 - **DataStore Preferences (`UserPreferences`)**: Reactive local user preferences.
-- **Location Provider (`ir.vaziri.noobatyar.location`)**: One-shot FusedLocationProviderClient client with reverse geocoding.
+- **Location Provider (`ir.vaziri.noobatyar.location`)**: One-shot foreground FusedLocationProviderClient client with reverse geocoding; no background location permission or monitoring.
+- **Location fix policy**: Rejects invalid or future/stale fixes (older than 30 seconds); work-location capture additionally requires reported accuracy of 50 m or better.
+- **Foreground geofence assessment**: At a manual attendance action, configured work locations are checked against the fresh fix and its reported accuracy. Outside or inconclusive results are retained as review evidence, not treated as physical-presence proof.
+- **Reminder scheduling**: `ShiftAlarmScheduler` plans local alarms from preferences; a grace-period reminder checks the local clock-in summary/event log only.

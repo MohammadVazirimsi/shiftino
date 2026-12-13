@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import ir.vaziri.noobatyar.NoobatYarApp
 import ir.vaziri.noobatyar.data.AttendanceEventEntity
 import ir.vaziri.noobatyar.data.RecordResult
+import ir.vaziri.noobatyar.data.WorkLocationEntity
 import ir.vaziri.noobatyar.domain.JalaliDate
 import ir.vaziri.noobatyar.location.PermissionStatus
 import kotlinx.coroutines.delay
@@ -54,7 +55,7 @@ import java.time.ZoneId
 private val MONTHS = listOf("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
 
 @Composable
-fun AttendanceHomeCard() {
+fun AttendanceHomeCard(workLocations: List<WorkLocationEntity>) {
     val context = LocalContext.current
     val app = context.applicationContext as NoobatYarApp
     val recorder = app.attendanceRecorder
@@ -140,7 +141,15 @@ fun AttendanceHomeCard() {
                 }
                 val addr = if (fix != null) locationProvider.reverseGeocode(fix.lat, fix.lon) else null
 
-                val result = recorder.record(type, timeNow, fix, addr, perm, now = System.currentTimeMillis())
+                val result = recorder.record(
+                    type = type,
+                    timeStr = timeNow,
+                    fix = fix,
+                    address = addr,
+                    permission = perm,
+                    now = System.currentTimeMillis(),
+                    workLocations = workLocations
+                )
 
                 when (result) {
                     is RecordResult.Saved -> {
@@ -286,8 +295,23 @@ fun AttendanceHomeCard() {
                 Spacer(Modifier.height(8.dp))
                 Text("ترددهای ثبت‌شده امروز:", fontWeight = FontWeight.Bold)
                 todayEvents.forEach { e ->
-                    val typeName = if (e.eventType == "CLOCK_IN") "ورود" else "خروج"
-                    val locDetail = if (e.latitude != null) " (موقعیت: ${e.cityName} - ${e.address})" else " (بدون GPS)"
+                    val typeName = when (e.eventType) {
+                        "CLOCK_IN" -> "ورود"
+                        "CLOCK_OUT" -> "خروج"
+                        "BREAK_START" -> "شروع استراحت"
+                        "BREAK_END" -> "پایان استراحت"
+                        else -> e.eventType
+                    }
+                    val locationState = when (e.isWithinGeofence) {
+                        true -> "داخل محدوده ${e.workLocationName}"
+                        false -> "خارج محدوده ${e.workLocationName} · نیازمند بررسی"
+                        null -> if (e.latitude != null && e.workLocationName.isNotBlank()) "محدوده نامشخص · نیازمند بررسی" else null
+                    }
+                    val locDetail = if (e.latitude != null) {
+                        val gpsAccuracy = e.accuracyMeters?.let { "دقت GPS حدود ${it.toInt()} متر" }
+                        listOfNotNull(e.cityName.ifBlank { null }, e.address.ifBlank { null }, gpsAccuracy, locationState)
+                            .joinToString(" · ").takeIf { it.isNotBlank() }?.let { " ($it)" } ?: " (موقعیت GPS ثبت شد)"
+                    } else " (بدون GPS)"
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,

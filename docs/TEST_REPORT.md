@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
-**Status:** **38 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded**
+**Status:** **46 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded**
 
 ---
 
@@ -10,43 +10,35 @@
 
 | Test Class | Category | Passed | Result |
 |---|---|---|---|
-| `AttendanceEngineTest` | Attendance State Machine, Night Overlap, Lateness, Geofence, Shift Cycles | 20 | PASS |
+| `AccountingReportExporterTest` | CSV/XLSX export content | 1 | PASS |
+| `AttendanceNudgePolicyTest` | Avoiding false missing-clock-in reminders | 2 | PASS |
 | `AttendanceTransitionPolicyTest` | Clock-in/out transition validation | 3 | PASS |
-| `ExcelExporterTest` | OpenXML XLSX Binary Generation & ZIP Structure | 1 | PASS |
-| `PayrollCalculatorTest` | 1405 Labor Law, Overtime, Insurance Cap, Tax Tiers | 4 | PASS |
-| `ScheduleParserTest` | Excel, CSV, Google Sheets URL, Name Normalization | 4 | PASS |
-| `ScheduleDiffEngineTest` | Schedule Shift Diff Analysis | 1 | PASS |
-| `JalaliDateTest` | Persian Date Parsing, Conversions, Leap Years | 2 | PASS |
-| `DatabaseMigrationTest` | Room Version Schema Verification | 1 | PASS |
-| `ShiftAlarmSchedulerTest` | Alarm Horizon & Time Parsing | 1 | PASS |
-| `WorkTimeCalculatorTest` | Work Duration Calculations | 1 | PASS |
+| `AttendanceVerificationServiceTest` | GPS radius/accuracy assessment and verification policy | 4 | PASS |
+| `DatabaseMigrationTest` | Migration compatibility and data preservation | 2 | PASS |
+| `JalaliDateTest` | Calendar conversion and leap-year cases | 3 | PASS |
+| `LicenseValidationTest` | License activation/extension | 1 | PASS |
+| `LocationFixPolicyTest` | Freshness, coordinate validity and GPS accuracy | 2 | PASS |
+| `PayrollCalculatorTest` | Overtime, night work, payroll, tax and insurance | 7 | PASS |
+| `ScheduleDiffEngineTest` | Schedule change detection | 1 | PASS |
+| `ScheduleParserImportFixesTest` | CSV encodings, names, date/time parsing and invalid files | 9 | PASS |
+| `ScheduleParserTest` | CSV/Excel and Google Sheets parsing | 5 | PASS |
+| `ShiftAlarmSchedulerTest` | Reminder preferences, offsets and overnight shifts | 3 | PASS |
+| `WorkTimeCalculatorTest` | Work session duration | 1 | PASS |
+| `ExampleUnitTest` | Existing template tests | 2 | PASS |
 
 ---
 
-## Verified Scenarios
+## Coverage verified in the current suite
 
-1. **Worked Example Verification:**
-   - Planned Duty: 08:00–16:00
-   - Break: 10:30–10:45 (15 mins)
-   - Personal Exit: 12:00–13:00 (60 mins)
-   - Mission: 14:00–15:30 (90 mins)
-   - Clock Out: 16:00
-   - **Result:** Office Work: 5h 15m | Mission: 1h 30m | Payable: 6h 45m | Unpaid Exit: 1h 00m | Deficit: 1h 15m. (PASS)
-
-2. **Night Shift Across Midnight:**
-   - Clock In: 23:00 on 1405/09/30 -> Clock Out: 07:00 on 1405/10/01
-   - **Result:** Shift belongs to start date (1405/09/30). Night overlap: 7 hours. (PASS)
-
-3. **Geofence Policy Unit Tests (domain only; not wired into foreground attendance):**
-   - Within radius: `ALLOW`
-   - Outside radius (WARNING mode): `ALLOW_WITH_WARNING`
-   - Outside radius (STRICT mode): `BLOCK_NEEDS_EXCEPTION`
-   - Stale / Unavailable fix: `NEEDS_REVIEW` (PASS)
-
-4. **OpenXML (.xlsx) File Integrity:**
-   - Valid ZIP header `PK\x03\x04`, `xl/workbook.xml`, `xl/styles.xml`, `xl/worksheets/sheet1.xml` through `sheet5.xml` verified. (PASS)
+- Valid and invalid attendance transition sequences.
+- Foreground geofence calculations account for location accuracy; boundary uncertainty and unavailable accuracy are not reported as confirmed presence.
+- GPS fixes older than 30 seconds, future-dated fixes, invalid coordinates, and invalid accuracy values are rejected by the location-fix policy.
+- Reminder planning supports independent pre-start/start/end toggles, adjustable offsets, clock-in grace reminders, and overnight shifts.
+- Payroll unit tests cover overtime, night-work overlap, and configured deductions.
+- Export and parser tests cover CSV/XLSX and representative malformed inputs.
 
 ## Verification limits
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
-- Geofence policy tests do not establish that geofenced attendance is integrated into the product. See `FEATURE_MATRIX.md`.
+- Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
+- No Android device or emulator was connected, so UI instrumentation, GPS fix quality, work-location capture, notification delivery, background execution, and install/runtime startup were not tested.

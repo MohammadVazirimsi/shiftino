@@ -2,6 +2,7 @@ package ir.vaziri.noobatyar.domain
 
 import ir.vaziri.noobatyar.data.WorkLocationEntity
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,5 +50,50 @@ class AttendanceVerificationServiceTest {
 
         val nfcSuccess = AttendanceVerificationService.verifyNfcTag("NFC_TAG_ABC", "NFC_TAG_ABC")
         assertTrue(nfcSuccess.isVerified)
+    }
+
+    @Test
+    fun gpsAssessmentAccountsForAccuracyBeforeClassifyingGeofence() {
+        val target = WorkLocationEntity(
+            title = "دفتر",
+            latitude = 0.0,
+            longitude = 0.0,
+            allowedRadiusMeters = 100f
+        )
+
+        assertTrue(
+            AttendanceVerificationService.assessGpsLocation(0.0, 0.0, 10f, target)?.status ==
+                AttendanceVerificationService.GeofenceStatus.WITHIN
+        )
+        assertTrue(
+            AttendanceVerificationService.assessGpsLocation(0.01, 0.01, 10f, target)?.status ==
+                AttendanceVerificationService.GeofenceStatus.OUTSIDE
+        )
+
+        val nearBoundaryLongitude = 100.0 / 111_195.0
+        assertTrue(
+            AttendanceVerificationService.assessGpsLocation(0.0, nearBoundaryLongitude, 20f, target)?.status ==
+                AttendanceVerificationService.GeofenceStatus.UNCERTAIN
+        )
+    }
+
+    @Test
+    fun gpsAssessmentDoesNotClaimVerificationWithoutReliableAccuracyOrValidCoordinates() {
+        val target = WorkLocationEntity(
+            title = "دفتر",
+            latitude = 0.0,
+            longitude = 0.0,
+            allowedRadiusMeters = 100f
+        )
+        assertNull(AttendanceVerificationService.assessGpsLocation(0.0, 0.0, null, target))
+        assertNull(AttendanceVerificationService.assessGpsLocation(91.0, 0.0, 5f, target))
+        assertNull(
+            AttendanceVerificationService.assessGpsLocation(
+                0.0,
+                0.0,
+                5f,
+                target.copy(allowedRadiusMeters = 0f)
+            )
+        )
     }
 }
