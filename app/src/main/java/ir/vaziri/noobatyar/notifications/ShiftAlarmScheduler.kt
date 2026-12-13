@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import ir.vaziri.noobatyar.data.ShiftEntity
 import ir.vaziri.noobatyar.data.UserPreferences
 import ir.vaziri.noobatyar.domain.JalaliDate
@@ -19,7 +20,7 @@ object ShiftAlarmScheduler {
 
     fun scheduleAll(context: Context, shifts: List<ShiftEntity>, preferences: UserPreferences) {
         if (!preferences.remindersEnabled) {
-            shifts.forEach { runCatching { cancelDay(context, it.jalaliDate) } }
+            shifts.forEach { cancelDay(context, it.jalaliDate) }
             return
         }
 
@@ -37,6 +38,8 @@ object ShiftAlarmScheduler {
                 cancelDay(context, shift.jalaliDate)
                 if (shift.isOff) scheduleOffDay(context, shift.jalaliDate, preferences)
                 else if (!shift.startTime.isNullOrBlank()) scheduleShift(context, shift.jalaliDate, shift.startTime, shift.endTime, preferences)
+            }.onFailure { error ->
+                Log.e("ShiftAlarmScheduler", "Unable to schedule reminders for ${shift.jalaliDate}", error)
             }
         }
     }
@@ -97,6 +100,8 @@ object ShiftAlarmScheduler {
             cancel(context, jalaliDate, "shift_start")
             cancel(context, jalaliDate, "clock_in_nudge")
             cancel(context, jalaliDate, "shift_end")
+        }.onFailure { error ->
+            Log.e("ShiftAlarmScheduler", "Unable to cancel reminders for $jalaliDate", error)
         }
     }
 
@@ -116,25 +121,30 @@ object ShiftAlarmScheduler {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
-                    val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerAt, pending)
-                    alarmManager.setAlarmClock(alarmClockInfo, pending)
+                    alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, pending), pending)
                 } else {
                     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
                 }
             } else {
-                val alarmClockInfo = AlarmManager.AlarmClockInfo(triggerAt, pending)
-                alarmManager.setAlarmClock(alarmClockInfo, pending)
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, pending), pending)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w("ShiftAlarmScheduler", "Exact reminder scheduling failed; trying an inexact alarm", error)
             try {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            } catch (_: Exception) {}
+            } catch (fallbackError: Exception) {
+                Log.e("ShiftAlarmScheduler", "Unable to schedule reminder $kind for $date", fallbackError)
+            }
         }
     }
 
     private fun cancel(context: Context, date: String, kind: String) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        alarmManager.cancel(pendingIntent(context, date, kind))
+        try {
+            alarmManager.cancel(pendingIntent(context, date, kind))
+        } catch (error: Exception) {
+            Log.e("ShiftAlarmScheduler", "Unable to cancel $kind reminder for $date", error)
+        }
     }
 
     private fun pendingIntent(

@@ -49,3 +49,6 @@
 - **Location fix policy**: Rejects invalid or future/stale fixes (older than 30 seconds); work-location capture additionally requires reported accuracy of 50 m or better.
 - **Foreground geofence assessment**: At a manual attendance action, configured work locations are checked against the fresh fix and its reported accuracy. Outside or inconclusive results are retained as review evidence, not treated as physical-presence proof.
 - **Reminder scheduling**: `ShiftAlarmScheduler` plans local alarms from preferences; a grace-period reminder checks the local clock-in summary/event log only.
+- **Alarm access**: exact reminders use `SCHEDULE_EXACT_ALARM` when allowed and fall back to inexact reminders otherwise; the restricted `USE_EXACT_ALARM` permission is not declared. Scheduling failures are logged.
+- **Report sharing**: XLSX files are written only under the app cache `exports/` directory and the `FileProvider` exposes only that path. Reminder notifications use private lock-screen visibility.
+- **Export failure handling**: report generation and sharing run in the calling Compose scope; asynchronous failures are logged and shown to the user rather than escaping as uncaught coroutine exceptions.

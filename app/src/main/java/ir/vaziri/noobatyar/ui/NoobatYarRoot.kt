@@ -1210,6 +1210,7 @@ private fun AttendanceScreen(
     onSave: (AttendanceEntity) -> Unit,
     onClearAllAttendance: () -> Unit
 ) {
+    val exportScope = rememberCoroutineScope()
     val records = attendance.associateBy { it.jalaliDate }
     var selectedDate by remember { mutableStateOf<String?>(null) }
     var showClearConfirm by remember { mutableStateOf(false) }
@@ -1249,7 +1250,7 @@ private fun AttendanceScreen(
                 Button(
                     onClick = {
                         val today = JalaliDate.nowTehran()
-                        exportAndShareXlsxReport(context, preferences, shifts, attendance, today.year, today.month)
+                        exportAndShareXlsxReport(exportScope, context, preferences, shifts, attendance, today.year, today.month)
                     }
                 ) {
                     Text("دانلود اکسل (.xlsx)")
@@ -1385,6 +1386,7 @@ private fun PayrollScreen(
     attendance: List<AttendanceEntity>,
     onSavePreferences: (UserPreferences) -> Unit
 ) {
+    val exportScope = rememberCoroutineScope()
     val context = LocalContext.current
     var wageText by remember(preferences.monthlyBaseWageRial) {
         mutableStateOf((preferences.monthlyBaseWageRial / 10).toString().toPersianDigits())
@@ -1481,7 +1483,7 @@ private fun PayrollScreen(
                             OutlinedButton(
                                 onClick = {
                                     val today = JalaliDate.nowTehran()
-                                    exportAndShareXlsxReport(context, preferences, shifts, attendance, today.year, today.month)
+                                    exportAndShareXlsxReport(exportScope, context, preferences, shifts, attendance, today.year, today.month)
                                 },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = .7f))
                             ) {
@@ -2302,6 +2304,7 @@ private fun persianMonth(month: Int): String = when (month) {
 }
 
 private fun exportAndShareXlsxReport(
+    scope: kotlinx.coroutines.CoroutineScope,
     context: Context,
     preferences: UserPreferences,
     shifts: List<ShiftEntity>,
@@ -2309,10 +2312,14 @@ private fun exportAndShareXlsxReport(
     year: Int,
     month: Int
 ) {
-    try {
-        val app = context.applicationContext as ir.vaziri.noobatyar.NoobatYarApp
-        val scope = kotlinx.coroutines.MainScope()
-        scope.launch(Dispatchers.IO) {
+    val app = context.applicationContext as? ir.vaziri.noobatyar.NoobatYarApp
+    if (app == null) {
+        Toast.makeText(context, "برنامه برای تولید گزارش آماده نیست.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    scope.launch(Dispatchers.IO) {
+        try {
             val events = app.database.attendanceEventDao().getAllOnce()
             val xlsxBytes = AccountingReportExporter.generateXlsxReportBytes(
                 preferences = preferences,
@@ -2324,7 +2331,11 @@ private fun exportAndShareXlsxReport(
             )
 
             val fileName = "NoobatYar_Report_${year}_${"%02d".format(month)}.xlsx"
-            val file = java.io.File(context.cacheDir, fileName)
+            val exportDirectory = java.io.File(context.cacheDir, "exports")
+            if (!exportDirectory.exists() && !exportDirectory.mkdirs()) {
+                error("Unable to create report export directory")
+            }
+            val file = java.io.File(exportDirectory, fileName)
             file.writeBytes(xlsxBytes)
 
             withContext(Dispatchers.Main) {
@@ -2339,8 +2350,13 @@ private fun exportAndShareXlsxReport(
 
                 context.startActivity(Intent.createChooser(shareIntent, "دانلود و اشتراک‌گذاری فایل اکسل (.xlsx)"))
             }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            android.util.Log.e("ReportExport", "Unable to generate or share XLSX report", error)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "خطا در تولید فایل اکسل: ${error.localizedMessage ?: "خطای نامشخص"}", Toast.LENGTH_LONG).show()
+            }
         }
-    } catch (e: Exception) {
-        Toast.makeText(context, "خطا در تولید فایل اکسل: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
     }
 }

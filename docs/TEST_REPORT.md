@@ -37,9 +37,18 @@
 - Reminder planning supports independent pre-start/start/end toggles, adjustable offsets, clock-in grace reminders, and overnight shifts.
 - Payroll unit tests cover overtime, night-work overlap, and configured deductions.
 - Export and parser tests cover CSV/XLSX and representative malformed inputs.
+- After the final code changes, the full command above passed locally again: 46 tests, 0 failures/errors/skips; lint and both APK assemblies succeeded.
+
+## Additional static fixes in this pass
+
+- XLSX export work is scoped to the Compose lifecycle; asynchronous errors are logged and shown in the UI instead of escaping the outer synchronous `try/catch`.
+- Shared reports are restricted to `cache/exports/` in `FileProvider`; broad external-storage exposure was removed.
+- Reminder notification content is private on the lock screen. `USE_EXACT_ALARM` was removed; exact alarms continue to depend on user-granted `SCHEDULE_EXACT_ALARM`, with an inexact fallback.
+- Alarm schedule/cancel errors are now logged, including failures of the inexact scheduling fallback.
 
 ## Verification limits
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
 - Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
 - The GitHub Actions run verifies the same JVM test, lint, and assembly tasks on Linux; it does not replace device instrumentation or runtime testing.
+- The last green Actions run predates these additional static fixes; the changed branch must pass its newly triggered CI run before it is treated as green.
