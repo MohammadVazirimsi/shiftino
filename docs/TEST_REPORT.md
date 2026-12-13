@@ -3,6 +3,7 @@
 **Date:** 2026-12-13
 **Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
 **Status:** **46 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded**
+**GitHub Actions:** [Android CI run 49078099091](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49078099091) — Linux unit tests, lint, debug assembly, and unsigned release assembly succeeded.
 
 ---
 
@@ -41,4 +42,4 @@
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
 - Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
-- No Android device or emulator was connected, so UI instrumentation, GPS fix quality, work-location capture, notification delivery, background execution, and install/runtime startup were not tested.
+- The GitHub Actions run verifies the same JVM test, lint, and assembly tasks on Linux; it does not replace device instrumentation or runtime testing.
