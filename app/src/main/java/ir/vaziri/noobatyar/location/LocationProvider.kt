@@ -18,7 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
 
-enum class PermissionStatus { GRANTED, DENIED, LOCATION_OFF }
+enum class PermissionStatus { GRANTED, APPROXIMATE, DENIED, LOCATION_OFF }
 data class AddressInfo(
     val address: String,
     val city: String,
@@ -38,24 +38,32 @@ data class FixedLocation(
 class LocationProvider(private val context: Context) {
 
     fun permissionStatus(): PermissionStatus {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!granted) return PermissionStatus.DENIED
+        val fineGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fineGranted && !coarseGranted) return PermissionStatus.DENIED
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val isEnabled = androidx.core.location.LocationManagerCompat.isLocationEnabled(lm)
-        return if (isEnabled) PermissionStatus.GRANTED else PermissionStatus.LOCATION_OFF
+        if (!isEnabled) return PermissionStatus.LOCATION_OFF
+        return if (fineGranted) PermissionStatus.GRANTED else PermissionStatus.APPROXIMATE
     }
 
     /** A FRESH fix via getCurrentLocation. A cached lastLocation is deliberately never used. Null on timeout/failure. */
     @SuppressLint("MissingPermission")
     suspend fun getFreshLocation(timeoutMs: Long = 15_000L): FixedLocation? {
-        if (permissionStatus() != PermissionStatus.GRANTED) return null
+        val permission = permissionStatus()
+        if (permission != PermissionStatus.GRANTED && permission != PermissionStatus.APPROXIMATE) return null
         val client = LocationServices.getFusedLocationProviderClient(context)
         val cts = CancellationTokenSource()
+        val priority = if (permission == PermissionStatus.GRANTED) {
+            Priority.PRIORITY_HIGH_ACCURACY
+        } else {
+            Priority.PRIORITY_BALANCED_POWER_ACCURACY
+        }
         return try {
             withTimeoutOrNull(timeoutMs) {
                 suspendCancellableCoroutine { cont ->
                     cont.invokeOnCancellation { cts.cancel() }
-                    client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+                    client.getCurrentLocation(priority, cts.token)
                         .addOnSuccessListener { loc ->
                         val fix = loc?.let {
                                 FixedLocation(it.latitude, it.longitude, if (it.hasAccuracy()) it.accuracy else null, it.time)

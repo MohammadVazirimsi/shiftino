@@ -109,10 +109,13 @@ fun AttendanceHomeCard(workLocations: List<WorkLocationEntity>) {
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (!granted) {
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val permission = locationProvider.permissionStatus()
+        if (permission == PermissionStatus.DENIED) {
             gpsProblem = PermissionStatus.DENIED
+        } else if (permission == PermissionStatus.LOCATION_OFF) {
+            gpsProblem = PermissionStatus.LOCATION_OFF
         }
     }
 
@@ -344,7 +347,12 @@ fun AttendanceHomeCard(workLocations: List<WorkLocationEntity>) {
                     if (problem == PermissionStatus.LOCATION_OFF) {
                         context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                     } else {
-                        permissionLauncher.launch(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        permissionLauncher.launch(
+                            arrayOf(
+                                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
                     }
                 }) {
                     Text(if (problem == PermissionStatus.LOCATION_OFF) "رفتن به تنظیمات" else "درخواست مجوز")

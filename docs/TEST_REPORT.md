@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-13
 **Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
-**Status:** **49 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded locally**
-**Previous merged changes CI:** [Android CI run 49081552580](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49081552580) succeeded for commit `84a2978`. Newly added tests and changes on this follow-up branch are not yet covered by CI.
+**Status:** **49 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded locally after the approximate-location permission changes**
+**Previous merged changes CI:** [Android CI run 49081552580](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49081552580) succeeded for commit `84a2978`. The follow-up CI for commit `1c26d0b` failed with exit code 1; GitHub exposed no actionable log details. The current uncommitted approximate-location changes have not been covered by CI.
 
 ---
 
@@ -34,6 +34,7 @@
 - Valid and invalid attendance transition sequences.
 - Foreground geofence calculations account for location accuracy; boundary uncertainty and unavailable accuracy are not reported as confirmed presence.
 - GPS fixes older than 30 seconds, future-dated fixes, invalid coordinates, and invalid accuracy values are rejected by the location-fix policy.
+- Approximate location permission is accepted for foreground attendance and workplace capture; it requests balanced-power location rather than high accuracy. The actual reported accuracy is retained so uncertain/out-of-radius events can be marked for review. This path was compile/build checked, but has no dedicated permission-flow unit or device test.
 - Reminder planning supports independent pre-start/start/end toggles, adjustable offsets, clock-in grace reminders, and overnight shifts.
 - Payroll unit tests cover overtime, night-work overlap, and configured deductions.
 - Export and parser tests cover CSV/XLSX and representative malformed inputs.
@@ -47,6 +48,7 @@
 - Alarm schedule/cancel errors are now logged, including failures of the inexact scheduling fallback.
 - Sound/vibration preferences now travel with scheduled alarms into distinct Android channels. Removed dates are reconciled and stale pending reminders canceled.
 - Attendance events recorded without a usable GPS fix are marked for review whenever work locations are configured; policy cases have unit-test coverage.
+- Fine and approximate location permissions are both requested by attendance and workplace settings. Coarse-only access remains explicitly approximate and uses balanced-power location requests.
 - The app no longer locks itself to portrait orientation, and wide-screen content is centered with a maximum width.
 - Boot-receiver actions are validated and asynchronous receiver/worker failures are logged rather than escaping as uncaught coroutine exceptions.
 
@@ -54,5 +56,5 @@
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
 - Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
-- The GitHub Actions run verifies the same JVM test, lint, and assembly tasks on Linux; it does not replace device instrumentation or runtime testing.
-- These latest additions have not yet passed GitHub Actions on their current branch head.
+- GitHub Actions run `49087107792` failed in its combined test/lint/assemble step on Linux. Its available annotation only reports exit code 1, so the cause is unresolved; this is not counted as a passing CI run.
+- The latest approximate-location change is not yet included in a commit or covered by GitHub Actions; the local build and test command above was run after that change.

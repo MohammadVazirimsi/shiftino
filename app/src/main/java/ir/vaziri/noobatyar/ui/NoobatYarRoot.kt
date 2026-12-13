@@ -1674,10 +1674,16 @@ private fun SettingsScreen(
         }
     }
     val workLocationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) captureAndSaveWorkLocation()
-        else workLocationMessage = "مجوز مکان داده نشد؛ محل کار ذخیره نشد."
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        when (app.locationProvider.permissionStatus()) {
+            ir.vaziri.noobatyar.location.PermissionStatus.GRANTED,
+            ir.vaziri.noobatyar.location.PermissionStatus.APPROXIMATE -> captureAndSaveWorkLocation()
+            ir.vaziri.noobatyar.location.PermissionStatus.LOCATION_OFF ->
+                workLocationMessage = "موقعیت مکانی خاموش است؛ ابتدا GPS را روشن کنید."
+            ir.vaziri.noobatyar.location.PermissionStatus.DENIED ->
+                workLocationMessage = "مجوز مکان داده نشد؛ محل کار ذخیره نشد."
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     var exactAllowed by remember {
@@ -1740,9 +1746,15 @@ private fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 when (app.locationProvider.permissionStatus()) {
-                                    ir.vaziri.noobatyar.location.PermissionStatus.GRANTED -> captureAndSaveWorkLocation()
+                                    ir.vaziri.noobatyar.location.PermissionStatus.GRANTED,
+                                    ir.vaziri.noobatyar.location.PermissionStatus.APPROXIMATE -> captureAndSaveWorkLocation()
                                     ir.vaziri.noobatyar.location.PermissionStatus.DENIED ->
-                                        workLocationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        workLocationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
                                     ir.vaziri.noobatyar.location.PermissionStatus.LOCATION_OFF ->
                                         context.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                                 }
