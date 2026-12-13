@@ -3,7 +3,7 @@
 **Date:** 2026-12-13
 **Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
 **Status:** **49 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded locally after the approximate-location permission changes**
-**Current branch CI:** On commit `e19e23b`, the [PR-triggered Android CI](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088040431) and [combined Android/iOS workflow](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088040487) succeeded. A duplicate push-triggered Android CI run [failed](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088037576) with exit code 1; GitHub exposed no actionable log details, so its cause remains unresolved.
+**Current branch CI:** On commit `5a91468`, the [push-triggered Android CI](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49089322449) and [combined Android/iOS workflow](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49089326161) succeeded. The [PR-triggered Android CI](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49089326201) failed with exit code 1; GitHub exposed no actionable log details, so the failure is unresolved.
 
 ---
 
@@ -56,5 +56,5 @@
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
 - Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
-- Two GitHub Actions workflows passed for the exact current commit on Linux, including the Android test/lint/assemble job. A duplicate push-triggered Android run failed on the same commit with only a generic exit-code annotation; the failure is unresolved and remains a CI reliability caveat.
+- CI outcomes conflict for the exact same commit: push-triggered Android and combined Android/iOS workflows passed, while PR-triggered Android failed with a generic exit-code annotation. The failure is unresolved, so PR checks are not fully green even though the same Android workflow passed for the push event.
 - No Android device or emulator was available, so approximate/fine permission flows, real GPS, background execution, alarm delivery, and runtime UI behavior remain unverified on hardware.
