@@ -3,7 +3,7 @@
 **Date:** 2026-12-13
 **Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
 **Status:** **49 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded locally after the approximate-location permission changes**
-**Previous merged changes CI:** [Android CI run 49081552580](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49081552580) succeeded for commit `84a2978`. The follow-up CI for commit `1c26d0b` failed with exit code 1; GitHub exposed no actionable log details. The current uncommitted approximate-location changes have not been covered by CI.
+**Current branch CI:** On commit `e19e23b`, the [PR-triggered Android CI](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088040431) and [combined Android/iOS workflow](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088040487) succeeded. A duplicate push-triggered Android CI run [failed](https://github.com/MohammadVazirimsi/shiftino/actions/runs/49088037576) with exit code 1; GitHub exposed no actionable log details, so its cause remains unresolved.
 
 ---
 
@@ -56,5 +56,5 @@
 
 - These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
 - Reminder planning unit tests cover configurable pre-shift/start/end alarms, clock-in grace reminders, offset validation, and a shift crossing midnight. The nudge policy is tested against saved clock-in summaries/events; actual alarm delivery and personalized notification rendering remain device/OS dependent.
-- GitHub Actions run `49087107792` failed in its combined test/lint/assemble step on Linux. Its available annotation only reports exit code 1, so the cause is unresolved; this is not counted as a passing CI run.
-- The latest approximate-location change is not yet included in a commit or covered by GitHub Actions; the local build and test command above was run after that change.
+- Two GitHub Actions workflows passed for the exact current commit on Linux, including the Android test/lint/assemble job. A duplicate push-triggered Android run failed on the same commit with only a generic exit-code annotation; the failure is unresolved and remains a CI reliability caveat.
+- No Android device or emulator was available, so approximate/fine permission flows, real GPS, background execution, alarm delivery, and runtime UI behavior remain unverified on hardware.
