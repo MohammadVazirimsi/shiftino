@@ -60,4 +60,19 @@ class ShiftAlarmSchedulerTest {
         assertEquals(date.atTime(5, 0), plan[0].scheduledAt)
         assertEquals(date.atTime(19, 0), plan[1].scheduledAt)
     }
+
+    @Test
+    fun removedShiftDatesAreReturnedForStaleAlarmCancellation() {
+        assertEquals(
+            setOf("1405/09/01", "1405/09/03"),
+            ShiftReminderPlanner.datesToCancel(
+                previouslyScheduled = setOf("1405/09/01", "1405/09/02", "1405/09/03"),
+                currentSchedule = setOf("1405/09/02", "1405/09/04")
+            )
+        )
+        assertEquals(
+            emptySet<String>(),
+            ShiftReminderPlanner.datesToCancel(setOf("1405/09/01"), setOf("1405/09/01"))
+        )
+    }
 }

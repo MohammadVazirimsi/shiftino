@@ -111,12 +111,10 @@ class AttendanceRecorder(private val db: NoobatYarDatabase) {
                 fix.accuracyMeters <= 50f -> "GOOD"
                 else -> "LOW_ACCURACY"
             },
-            verificationStatus = when (assessment?.status) {
-                AttendanceVerificationService.GeofenceStatus.OUTSIDE,
-                AttendanceVerificationService.GeofenceStatus.UNCERTAIN -> "NEEDS_REVIEW"
-                AttendanceVerificationService.GeofenceStatus.WITHIN -> "APPROVED"
-                null -> if (selectedLocation != null) "NEEDS_REVIEW" else "APPROVED"
-            },
+            verificationStatus = AttendanceVerificationService.attendanceVerificationStatus(
+                assessment = assessment,
+                hasConfiguredWorkLocations = workLocations.isNotEmpty()
+            ),
             googleMapsUrl = if (hasFix) "https://maps.google.com/?q=${fix.lat},${fix.lon}" else "",
             relatedEventId = if (type == "CLOCK_OUT") latestClockEvent?.id else null,
             note = note

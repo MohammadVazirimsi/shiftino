@@ -1,6 +1,7 @@
 package ir.vaziri.noobatyar.domain
 
 import ir.vaziri.noobatyar.data.WorkLocationEntity
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -95,5 +96,39 @@ class AttendanceVerificationServiceTest {
                 target.copy(allowedRadiusMeters = 0f)
             )
         )
+    }
+
+    @Test
+    fun missingGpsEvidenceRequiresReviewWhenWorkLocationsAreConfigured() {
+        assertEquals(
+            "NEEDS_REVIEW",
+            AttendanceVerificationService.attendanceVerificationStatus(
+                assessment = null,
+                hasConfiguredWorkLocations = true
+            )
+        )
+        assertEquals(
+            "APPROVED",
+            AttendanceVerificationService.attendanceVerificationStatus(
+                assessment = null,
+                hasConfiguredWorkLocations = false
+            )
+        )
+    }
+
+    @Test
+    fun onlyConfidentlyInsideGpsEvidenceIsApprovedForConfiguredWorkLocation() {
+        val inside = AttendanceVerificationService.GeofenceAssessment(
+            AttendanceVerificationService.GeofenceStatus.WITHIN,
+            distanceMeters = 20f,
+            message = ""
+        )
+        val outside = AttendanceVerificationService.GeofenceAssessment(
+            AttendanceVerificationService.GeofenceStatus.OUTSIDE,
+            distanceMeters = 200f,
+            message = ""
+        )
+        assertEquals("APPROVED", AttendanceVerificationService.attendanceVerificationStatus(inside, true))
+        assertEquals("NEEDS_REVIEW", AttendanceVerificationService.attendanceVerificationStatus(outside, true))
     }
 }

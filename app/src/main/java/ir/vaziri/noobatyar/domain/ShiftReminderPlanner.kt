@@ -11,6 +11,9 @@ object ShiftReminderPlanner {
         val shiftStart: String
     )
 
+    fun datesToCancel(previouslyScheduled: Set<String>, currentSchedule: Set<String>): Set<String> =
+        previouslyScheduled - currentSchedule
+
     fun plan(
         date: LocalDate,
         startTime: String,
