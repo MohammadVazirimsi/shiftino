@@ -217,7 +217,7 @@ object ScheduleParser {
         if (workbookHasNamedSchedules && userName.isBlank()) {
             throw IllegalArgumentException("این فایل شامل برنامه چند نفر است. نام و نام خانوادگی خود را در تنظیمات وارد کنید. اسامی موجود: ${allNames.take(12).joinToString("، ")}")
         }
-        if (allShifts.isEmpty() && lastParseError != null) throw lastParseError!!
+        if (allShifts.isEmpty() && lastParseError != null) throw lastParseError
         if (allShifts.isEmpty() && userName.isNotBlank() && allNames.isNotEmpty()) {
             throw IllegalArgumentException(
                 "نام «$userName» در ستون‌های برنامه کاری پیدا نشد. نام‌های موجود: ${allNames.take(12).joinToString("، ")}"

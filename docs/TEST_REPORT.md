@@ -1,8 +1,8 @@
 # Shiftino — Test Suite & Quality Report
 
-**Date:** 2026-11-28  
-**Execution Command:** `./gradlew testDebugUnitTest`  
-**Status:** **35 Passed, 0 Failed, 0 Skipped**  
+**Date:** 2026-12-13
+**Execution Command:** `.\gradlew.bat testDebugUnitTest lintDebug assembleDebug assembleRelease`
+**Status:** **38 unit tests passed, 0 failed, 0 skipped; lint and debug/release assembly succeeded**
 
 ---
 
@@ -11,6 +11,7 @@
 | Test Class | Category | Passed | Result |
 |---|---|---|---|
 | `AttendanceEngineTest` | Attendance State Machine, Night Overlap, Lateness, Geofence, Shift Cycles | 20 | PASS |
+| `AttendanceTransitionPolicyTest` | Clock-in/out transition validation | 3 | PASS |
 | `ExcelExporterTest` | OpenXML XLSX Binary Generation & ZIP Structure | 1 | PASS |
 | `PayrollCalculatorTest` | 1405 Labor Law, Overtime, Insurance Cap, Tax Tiers | 4 | PASS |
 | `ScheduleParserTest` | Excel, CSV, Google Sheets URL, Name Normalization | 4 | PASS |
@@ -36,7 +37,7 @@
    - Clock In: 23:00 on 1405/09/30 -> Clock Out: 07:00 on 1405/10/01
    - **Result:** Shift belongs to start date (1405/09/30). Night overlap: 7 hours. (PASS)
 
-3. **Geofence Decision Matrix:**
+3. **Geofence Policy Unit Tests (domain only; not wired into foreground attendance):**
    - Within radius: `ALLOW`
    - Outside radius (WARNING mode): `ALLOW_WITH_WARNING`
    - Outside radius (STRICT mode): `BLOCK_NEEDS_EXCEPTION`
@@ -44,3 +45,8 @@
 
 4. **OpenXML (.xlsx) File Integrity:**
    - Valid ZIP header `PK\x03\x04`, `xl/workbook.xml`, `xl/styles.xml`, `xl/worksheets/sheet1.xml` through `sheet5.xml` verified. (PASS)
+
+## Verification limits
+
+- These results are local JVM unit tests, Android lint, and debug/release APK assembly. No Android device or emulator was connected, so UI instrumentation, real GPS behavior, background execution, and install/runtime startup were not tested.
+- Geofence policy tests do not establish that geofenced attendance is integrated into the product. See `FEATURE_MATRIX.md`.

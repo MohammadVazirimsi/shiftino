@@ -27,6 +27,7 @@ private object PrefKeys {
     val offEveReminder = stringPreferencesKey("off_eve_reminder")
     val offDayReminder = stringPreferencesKey("off_day_reminder")
     val themeMode = stringPreferencesKey("theme_mode")
+    val themeColor = stringPreferencesKey("theme_color")
     val isMarried = booleanPreferencesKey("is_married")
     val maritalAllowanceRial = longPreferencesKey("marital_allowance_rial")
     val hasChildren = booleanPreferencesKey("has_children")
@@ -63,6 +64,7 @@ data class UserPreferences(
     val offEveReminder: String = "21:00",
     val offDayReminder: String = "09:00",
     val themeMode: String = "SYSTEM",
+    val themeColor: String = "EMERALD",
     val isMarried: Boolean = false,
     val maritalAllowanceRial: Long = 5_000_000L,
     val hasChildren: Boolean = false,
@@ -122,6 +124,7 @@ class PreferencesRepository(private val context: Context) {
                 offEveReminder = p[PrefKeys.offEveReminder] ?: "21:00",
                 offDayReminder = p[PrefKeys.offDayReminder] ?: "09:00",
                 themeMode = p[PrefKeys.themeMode] ?: "SYSTEM",
+                themeColor = p[PrefKeys.themeColor] ?: "EMERALD",
                 isMarried = p[PrefKeys.isMarried] ?: false,
                 maritalAllowanceRial = p[PrefKeys.maritalAllowanceRial] ?: 5_000_000L,
                 hasChildren = p[PrefKeys.hasChildren] ?: false,
@@ -162,6 +165,7 @@ class PreferencesRepository(private val context: Context) {
             p[PrefKeys.offEveReminder] = value.offEveReminder
             p[PrefKeys.offDayReminder] = value.offDayReminder
             p[PrefKeys.themeMode] = value.themeMode
+            p[PrefKeys.themeColor] = value.themeColor
             p[PrefKeys.isMarried] = value.isMarried
             p[PrefKeys.maritalAllowanceRial] = value.maritalAllowanceRial
             p[PrefKeys.hasChildren] = value.hasChildren

@@ -45,7 +45,7 @@ import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -521,7 +521,7 @@ private fun QuickAttendanceCard(
                             Toast.makeText(context, "لطفاً ابتدا ثبت ورود کنید!", Toast.LENGTH_SHORT).show()
                         } else {
                             val timeNow = currentTime()
-                            val updated = record!!.copy(actualEnd = timeNow)
+                            val updated = record.copy(actualEnd = timeNow)
                             onSaveAttendance(updated)
                             Toast.makeText(context, "خروج شما در ساعت $timeNow ثبت گردید 🔴", Toast.LENGTH_LONG).show()
                         }
@@ -557,6 +557,7 @@ private fun DashboardScreen(
         val dt = runCatching { JalaliDate.parse(it.jalaliDate) }.getOrNull()
         dt != null && dt >= today
     }.minByOrNull { it.jalaliDate }
+    val todayShift = shifts.firstOrNull { it.jalaliDate == today.key() }
 
     val nextOff = shifts.filter {
         val dt = runCatching { JalaliDate.parse(it.jalaliDate) }.getOrNull()
@@ -605,8 +606,43 @@ private fun DashboardScreen(
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp)) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 10.dp, bottom = 18.dp)) {
             item {
-                Text("سلام $name 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("امروز ${today.day.toPersianDigits()} ${persianMonth(today.month)} ${today.year.toPersianDigits()} • همگام با ساعت سیستم", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(24.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("سلام $name 👋", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                            Text(
+                                "${today.day.toPersianDigits()} ${persianMonth(today.month)} ${today.year.toPersianDigits()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f)
+                            )
+                            Text(
+                                when {
+                                    todayShift == null -> "برای امروز شیفتی ثبت نشده"
+                                    todayShift.isOff -> "امروز روز استراحت شماست"
+                                    else -> "شیفت امروز: ${todayShift.startTime} تا ${todayShift.endTime}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
+                }
             }
             item {
                 AttendanceHomeCard()
@@ -1099,7 +1135,7 @@ private fun CalendarDayCell(
                 shift.isOff -> "تعطیل"
                 shift.startTime.isNullOrBlank() -> "کاری"
                 !shift.endTime.isNullOrBlank() -> "${shift.startTime} - ${shift.endTime}".toPersianDigits()
-                else -> shift.startTime!!.toPersianDigits()
+                else -> shift.startTime.toPersianDigits()
             },
             fontSize = 9.sp,
             maxLines = 1,
@@ -1531,6 +1567,7 @@ private fun SettingsScreen(
 ) {
     var name by remember(preferences.displayName) { mutableStateOf(preferences.displayName) }
     var themeMode by remember(preferences.themeMode) { mutableStateOf(preferences.themeMode) }
+    var themeColor by remember(preferences.themeColor) { mutableStateOf(preferences.themeColor) }
 
     var isMarried by remember(preferences.isMarried) { mutableStateOf(preferences.isMarried) }
     var maritalText by remember(preferences.maritalAllowanceRial) { mutableStateOf((preferences.maritalAllowanceRial / 10).toString()) }
@@ -1625,6 +1662,37 @@ private fun SettingsScreen(
                                 Text("تاریک 🌙")
                             }
                         }
+                        Text("رنگ‌بندی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        val palettes = listOf(
+                            "EMERALD" to "زمردی",
+                            "OCEAN" to "اقیانوسی",
+                            "VIOLET" to "بنفش",
+                            "CORAL" to "مرجانی",
+                            "SYSTEM" to "رنگ دستگاه"
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            palettes.chunked(3).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { (key, label) ->
+                                        val selectPalette = {
+                                            themeColor = key
+                                            onSave(preferences.copy(themeColor = key))
+                                        }
+                                        if (themeColor == key) {
+                                            Button(onClick = selectPalette, modifier = Modifier.weight(1f)) { Text(label) }
+                                        } else {
+                                            OutlinedButton(onClick = selectPalette, modifier = Modifier.weight(1f)) { Text(label) }
+                                        }
+                                    }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                        Text(
+                            "هم‌رنگ با عکس‌زمینهٔ گوشی یا یکی از چهار پالت اختصاصی شیفتینو.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -1960,7 +2028,7 @@ private fun SettingsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("تست صدای یادآور")
                         }
